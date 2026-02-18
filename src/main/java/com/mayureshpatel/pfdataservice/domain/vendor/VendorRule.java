@@ -12,10 +12,10 @@ import lombok.NoArgsConstructor;
 public class VendorRule {
 
     private Long id;
+    private User user;
     private String keyword;
     private Vendor vendor;
     private Integer priority;
-    private User user;
 
     private TableAudit audit;
 }
