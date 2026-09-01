@@ -21,6 +21,10 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
 
+/**
+ * Business logic for managing user accounts: creation, updates, balance reconciliation, and
+ * deletion. Enforces account ownership on every operation that touches an existing account.
+ */
 @Service
 @RequiredArgsConstructor
 public class AccountService {
