@@ -15,8 +15,11 @@ public class Merchant {
     @EqualsAndHashCode.Include
     private Long id;
     private Long userId;
-    private String originalName;
-    private String cleanName;
+    private String name;
+    private String city;
+    private String state;
+    private String postalCode;
+    private String country;
 
     @ToString.Exclude
     private TableAudit audit;
