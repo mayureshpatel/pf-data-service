@@ -4,6 +4,8 @@ import com.mayureshpatel.pfdataservice.dto.merchant.MerchantDto;
 import com.mayureshpatel.pfdataservice.dto.merchant.AppliedMerchantChangeDto;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleApplyResultDto;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleChangePreviewDto;
+import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleCoverageDto;
+import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleCoverageRequest;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleCreateRequest;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleRefDto;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleDto;
@@ -501,6 +503,72 @@ class MerchantRuleControllerTest extends BaseControllerTest {
                     .andExpect(status().isForbidden());
 
             verifyNoInteractions(merchantRuleMatchPreviewService);
+        }
+    }
+
+    /** {@code POST /api/v1/merchant-rules/coverage} (PF-984) returns which descriptions the merchant's rules already win, 400 on validation failures and 404 for a merchant that is not the caller's. */
+    @Nested
+    @DisplayName("coverage")
+    class CoverageTests {
+
+        private static final String URL = BASE_URL + "/coverage";
+        private static final String STORE = "KROGER #431";
+
+        @Test
+        @DisplayName("POST /coverage should return 200 with the covered descriptions and winning rules")
+        void coverage_validRequest_returns200WithBody() throws Exception {
+            // arrange
+            MerchantRuleCoverageRequest request = new MerchantRuleCoverageRequest(MERCHANT_ID, List.of(STORE));
+            MerchantRuleCoverageDto coverage = new MerchantRuleCoverageDto(MERCHANT_ID, List.of(STORE),
+                    List.of(new MerchantRuleRefDto(RULE_ID, List.of(KEYWORD), MERCHANT_NAME, 0)));
+            when(merchantRuleCoverageService.coverage(USER_ID, request)).thenReturn(coverage);
+
+            // act & assert & verify
+            mockMvc.perform(post(URL)
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(request)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.merchantId").value(MERCHANT_ID))
+                    .andExpect(jsonPath("$.coveredDescriptions[0]").value(STORE))
+                    .andExpect(jsonPath("$.rules[0].id").value(RULE_ID))
+                    .andExpect(jsonPath("$.rules[0].merchantName").value(MERCHANT_NAME));
+
+            verify(merchantRuleCoverageService).coverage(USER_ID, request);
+        }
+
+        @Test
+        @DisplayName("POST /coverage should return 400 without a merchant or without descriptions")
+        void coverage_invalidRequest_returns400() throws Exception {
+            // act & assert & verify
+            mockMvc.perform(post(URL)
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new MerchantRuleCoverageRequest(null, List.of(STORE)))))
+                    .andExpect(status().isBadRequest());
+            mockMvc.perform(post(URL)
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new MerchantRuleCoverageRequest(MERCHANT_ID, List.of()))))
+                    .andExpect(status().isBadRequest());
+
+            verifyNoInteractions(merchantRuleCoverageService);
+        }
+
+        @Test
+        @DisplayName("POST /coverage should return 404 for a merchant that is not the caller's")
+        void coverage_foreignMerchant_returns404() throws Exception {
+            // arrange
+            MerchantRuleCoverageRequest request = new MerchantRuleCoverageRequest(999L, List.of(STORE));
+            when(merchantRuleCoverageService.coverage(USER_ID, request))
+                    .thenThrow(new ResourceNotFoundException("Merchant not found."));
+
+            // act & assert & verify
+            mockMvc.perform(post(URL)
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(request)))
+                    .andExpect(status().isNotFound());
         }
     }
 
