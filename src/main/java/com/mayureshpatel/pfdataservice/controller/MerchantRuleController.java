@@ -3,6 +3,8 @@ package com.mayureshpatel.pfdataservice.controller;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleApplyRequest;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleApplyResultDto;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleChangePreviewDto;
+import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleCoverageDto;
+import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleCoverageRequest;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleCreateRequest;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleDto;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleMatchPreviewDto;
@@ -10,6 +12,7 @@ import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleMatchPreviewRequ
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleUpdateRequest;
 import com.mayureshpatel.pfdataservice.security.CustomUserDetails;
 import com.mayureshpatel.pfdataservice.service.MerchantRuleApplyService;
+import com.mayureshpatel.pfdataservice.service.MerchantRuleCoverageService;
 import com.mayureshpatel.pfdataservice.service.MerchantRuleMatchPreviewService;
 import com.mayureshpatel.pfdataservice.service.MerchantRuleService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -39,6 +42,7 @@ public class MerchantRuleController {
     private final MerchantRuleService merchantRuleService;
     private final MerchantRuleMatchPreviewService merchantRuleMatchPreviewService;
     private final MerchantRuleApplyService merchantRuleApplyService;
+    private final MerchantRuleCoverageService merchantRuleCoverageService;
 
     /**
      * Returns the authenticated user's merchant rules, in rule priority order. With
@@ -138,6 +142,26 @@ public class MerchantRuleController {
             @PathVariable Long id) {
         merchantRuleService.deleteRule(userDetails.getId(), id);
         return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * Finds which of the given descriptions the merchant's saved rules already win, so the page
+     * offers a new rule after a link only when one would add something (PF-984). Read-only; a POST
+     * because the descriptions travel in the body.
+     *
+     * @param userDetails the authenticated user
+     * @param request     the merchant and the descriptions just linked to it
+     * @return the covered descriptions and the rules that win them
+     */
+    @Operation(operationId = "merchantRuleCoverage", summary = "Check which descriptions a merchant's rules already win", description = "For each description, whether the rule import would pick for it points at this merchant; read-only")
+    @ApiResponse(responseCode = "200", description = "Coverage returned (possibly empty)")
+    @ApiResponse(responseCode = "400", description = "Validation failed, for example no descriptions or more than 5000")
+    @ApiResponse(responseCode = "404", description = "merchantId is not the authenticated user's")
+    @PostMapping("/coverage")
+    public ResponseEntity<MerchantRuleCoverageDto> coverage(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestBody @Valid MerchantRuleCoverageRequest request) {
+        return ResponseEntity.ok(merchantRuleCoverageService.coverage(userDetails.getId(), request));
     }
 
     /**

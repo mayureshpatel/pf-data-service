@@ -64,6 +64,8 @@ public abstract class BaseControllerTest {
     @MockitoBean
     protected MerchantRuleApplyService merchantRuleApplyService;
     @MockitoBean
+    protected MerchantRuleCoverageService merchantRuleCoverageService;
+    @MockitoBean
     protected DashboardService dashboardService;
     @MockitoBean
     protected RecurringTransactionService recurringTransactionService;
