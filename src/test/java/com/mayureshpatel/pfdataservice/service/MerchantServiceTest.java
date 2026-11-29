@@ -1,6 +1,7 @@
 package com.mayureshpatel.pfdataservice.service;
 
 import com.mayureshpatel.pfdataservice.domain.merchant.Merchant;
+import com.mayureshpatel.pfdataservice.domain.merchant.MerchantListFilter;
 import com.mayureshpatel.pfdataservice.domain.merchant.MerchantDescriptionLink;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantCreateRequest;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantDescriptionLinkDto;
@@ -65,7 +66,7 @@ class MerchantServiceTest {
     private static final String DISPLAY_STARBUCKS = "STARBUCKS #1";
     private static final String KROGER = "Kroger";
 
-    /** {@code getAllMerchants} maps every repository row to a {@link MerchantDto}, passing the optional search term (PF-320) and {@link Pageable} straight through unmodified. */
+    /** {@code getAllMerchants} maps every repository row to a {@link MerchantDto}, passing the optional search term (PF-320), the work filter (PF-986) and {@link Pageable} straight through unmodified. */
     @Nested
     @DisplayName("getAllMerchants")
     class GetAllMerchantsTests {
@@ -74,33 +75,39 @@ class MerchantServiceTest {
         @DisplayName("should map every repository result to a MerchantDto")
         void shouldMapRepositoryResultsToDtos() {
             // arrange
-            Merchant merchant = Merchant.builder().id(1L).userId(USER_ID).name("Target").build();
+            Merchant merchant = Merchant.builder().id(1L).userId(USER_ID).name("Target")
+                    .linkCount(2).ruleCount(1).transactionCount(40).similarNames(List.of("Target Optical")).build();
             Pageable pageable = PageRequest.of(0, 20);
-            when(merchantRepository.findAllByUserId(USER_ID, null, pageable))
+            when(merchantRepository.findAllByUserId(USER_ID, null, null, pageable))
                     .thenReturn(new PageImpl<>(List.of(merchant), pageable, 1));
 
             // act
-            Page<MerchantDto> result = merchantService.getAllMerchants(USER_ID, null, pageable);
+            Page<MerchantDto> result = merchantService.getAllMerchants(USER_ID, null, null, pageable);
 
             // assert & verify
             assertEquals(1, result.getContent().size());
-            assertEquals(1L, result.getContent().get(0).id());
-            assertEquals("Target", result.getContent().get(0).name());
+            MerchantDto dto = result.getContent().get(0);
+            assertEquals(1L, dto.id());
+            assertEquals("Target", dto.name());
+            assertEquals(2, dto.linkCount());
+            assertEquals(1, dto.ruleCount());
+            assertEquals(40, dto.transactionCount());
+            assertEquals(List.of("Target Optical"), dto.similarNames());
         }
 
         @Test
-        @DisplayName("PF-320: should pass the search term through to the repository unchanged")
+        @DisplayName("PF-320, PF-986: should pass the search term and filter through to the repository unchanged")
         void shouldPassSearchTermThrough() {
             // arrange
             Pageable pageable = PageRequest.of(0, 20);
-            when(merchantRepository.findAllByUserId(USER_ID, "target", pageable))
+            when(merchantRepository.findAllByUserId(USER_ID, "target", MerchantListFilter.NO_RULES, pageable))
                     .thenReturn(new PageImpl<>(List.of(), pageable, 0));
 
             // act
-            merchantService.getAllMerchants(USER_ID, "target", pageable);
+            merchantService.getAllMerchants(USER_ID, "target", MerchantListFilter.NO_RULES, pageable);
 
             // assert & verify
-            verify(merchantRepository).findAllByUserId(USER_ID, "target", pageable);
+            verify(merchantRepository).findAllByUserId(USER_ID, "target", MerchantListFilter.NO_RULES, pageable);
         }
     }
 
