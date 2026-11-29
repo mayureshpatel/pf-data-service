@@ -26,6 +26,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * CRUD for keyword-based merchant rules (PF-904): keywords that point at one of the user's
@@ -45,51 +48,74 @@ public class MerchantRuleService {
     private final MerchantService merchantService;
     private final TransactionRepository transactionRepository;
     private final MerchantRuleMatchCounter matchCounter;
+    private final MerchantRuleMatchPreviewService matchPreviewService;
 
     /**
-     * Get all merchant rules for a user, in rule priority order
+     * Lists all of the user's rules in rule priority order, each with how many of the user's
+     * descriptions and live transactions it matches (PF-985), so the Rules tab can show which rules
+     * are doing work. The ledger is read once for every rule.
      *
      * @param userId the user id
-     * @return the list of {@link MerchantRuleDto}
+     * @return the user's rules with their match counts, possibly empty
      */
+    @Transactional(readOnly = true)
     public List<MerchantRuleDto> getRules(Long userId) {
-        return merchantRuleRepository.findByUserId(userId).stream()
-                .map(MerchantRuleDtoMapper::toDto)
-                .toList();
+        List<MerchantRule> rules = merchantRuleRepository.findByUserId(userId);
+        if (rules.isEmpty()) {
+            return List.of();
+        }
+        return withCounts(userId, rules).toList();
     }
 
     /**
      * Lists one merchant's rules, in rule priority order, each with how many of the user's
      * descriptions and live transactions it matches (PF-981), so a broad rule shows up before it
      * quietly takes another merchant's descriptions. A match is counted whether or not the rule
-     * wins it.
+     * wins it. Each rule also carries its losses (PF-985): where import would give some of its
+     * matches to another merchant, and why, ranked among all of the user's rules.
      *
      * @param userId     the user id
      * @param merchantId the merchant whose rules to list
-     * @return the merchant's rules with their match counts, possibly empty
+     * @return the merchant's rules with their match counts and losses, possibly empty
      * @throws ResourceNotFoundException if the merchant doesn't exist or isn't the user's
      */
     @Transactional(readOnly = true)
     public List<MerchantRuleDto> getRulesForMerchant(Long userId, Long merchantId) {
         merchantService.requireOwnedMerchant(userId, merchantId);
-        List<MerchantRule> rules = merchantRuleRepository.findByUserId(userId).stream()
+        List<MerchantRule> allRules = merchantRuleRepository.findByUserId(userId);
+        List<MerchantRule> rules = allRules.stream()
                 .filter(rule -> rule.getMerchant() != null && merchantId.equals(rule.getMerchant().getId()))
                 .toList();
         if (rules.isEmpty()) {
             return List.of();
         }
+        Map<Long, MerchantRule> byId = rules.stream()
+                .collect(Collectors.toMap(MerchantRule::getId, Function.identity()));
+        return withCounts(userId, rules)
+                .map(dto -> dto.toBuilder()
+                        .losses(matchPreviewService.losses(userId, allRules, byId.get(dto.id())))
+                        .build())
+                .toList();
+    }
+
+    /**
+     * Maps rules to DTOs filled with their match counts over the user's ledger, read once.
+     *
+     * @param userId the user id
+     * @param rules  the rules to count, in the order to return them
+     * @return the DTOs, in the same order
+     */
+    private Stream<MerchantRuleDto> withCounts(Long userId, List<MerchantRule> rules) {
         List<DescriptionAmountDto> ledger = transactionRepository.findDescriptionAmounts(userId);
         Map<Long, MerchantRuleMatchCounter.Counts> counts = matchCounter.count(rules, ledger);
         return rules.stream()
                 .map(rule -> {
-                    MerchantRuleDto dto = MerchantRuleDtoMapper.toDto(rule);
                     MerchantRuleMatchCounter.Counts ruleCounts = counts.get(rule.getId());
-                    return dto.toBuilder()
+                    return MerchantRuleDtoMapper.toDto(rule).toBuilder()
                             .matchedDescriptionCount(ruleCounts.descriptionCount())
                             .matchedTransactionCount(ruleCounts.transactionCount())
                             .build();
-                })
-                .toList();
+                });
     }
 
     /**
