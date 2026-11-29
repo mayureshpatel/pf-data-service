@@ -1,6 +1,7 @@
 package com.mayureshpatel.pfdataservice.repository.merchant;
 
 import com.mayureshpatel.pfdataservice.domain.merchant.Merchant;
+import com.mayureshpatel.pfdataservice.domain.merchant.MerchantListFilter;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantBreakdownDto;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantCreateRequest;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantUpdateRequest;
@@ -41,6 +42,9 @@ class MerchantRepositoryTest extends BaseRepositoryTest {
     private static final Long MERCHANT_AMAZON = 2L;
     private static final Long MERCHANT_CAFE = 4L; // MERCHANT_NAME_CAFE, baseline's own merchant
     private static final String MERCHANT_NAME_CAFE = "My Favorite Cafe";
+    private static final String CAFE_SEARCH = "favorite";
+    private static final String FILTER_PREFIX = "pff";
+    private static final String FILTER_KROGER = "PFF Kroger";
     private static final String CITY_ATLANTA = "Atlanta";
 
     /**
@@ -116,7 +120,7 @@ class MerchantRepositoryTest extends BaseRepositoryTest {
             Pageable pageable = PageRequest.of(0, 20);
 
             // act
-            Page<Merchant> matches = repository.findAllByUserId(USER_1, "favorite", pageable);
+            Page<Merchant> matches = repository.findAllByUserId(USER_1, CAFE_SEARCH, pageable);
             Page<Merchant> noMatches = repository.findAllByUserId(USER_1, "nonexistent-merchant-xyz", pageable);
 
             // assert & verify
@@ -137,13 +141,98 @@ class MerchantRepositoryTest extends BaseRepositoryTest {
 
             // act
             List<Merchant> result = repository.findAllByUserId(USER_1, null, PageRequest.of(0, 20)).getContent();
-            List<Merchant> searched = repository.findAllByUserId(USER_1, "favorite", PageRequest.of(0, 20)).getContent();
+            List<Merchant> searched = repository.findAllByUserId(USER_1, CAFE_SEARCH, PageRequest.of(0, 20)).getContent();
 
             // assert & verify
             assertEquals(2, result.stream().filter(m -> m.getId() == 4L).findFirst().orElseThrow().getLinkCount());
             assertEquals(1, result.stream().filter(m -> m.getId() == 1L).findFirst().orElseThrow().getLinkCount());
             assertEquals(0, result.stream().filter(m -> m.getId() == 2L).findFirst().orElseThrow().getLinkCount());
             assertEquals(2, searched.get(0).getLinkCount());
+        }
+
+        @Test
+        @DisplayName("PF-986: should count each merchant's own rules and live transactions, skipping deleted ones")
+        void shouldIncludeRuleAndTransactionCounts() {
+            // arrange
+            int baselineTransactions = repository.findAllByUserId(USER_1, CAFE_SEARCH, PageRequest.of(0, 20))
+                    .getContent().get(0).getTransactionCount();
+            jdbcClient.sql("insert into merchant_rules (user_id, merchant_id) values (1, 4), (1, 4), (1, 1)").update();
+            jdbcClient.sql("""
+                    insert into transactions (account_id, merchant_id, amount, date, description, type, deleted_at)
+                    values (1, 4, 5.00, '2026-03-05T00:00:00Z', 'cafe a', 'EXPENSE', null),
+                           (1, 4, 6.00, '2026-03-06T00:00:00Z', 'cafe b', 'EXPENSE', null),
+                           (1, 4, 7.00, '2026-03-07T00:00:00Z', 'cafe gone', 'EXPENSE', now())
+                    """).update();
+
+            // act
+            Merchant cafe = repository.findAllByUserId(USER_1, CAFE_SEARCH, PageRequest.of(0, 20)).getContent().get(0);
+
+            // assert & verify
+            assertEquals(2, cafe.getRuleCount());
+            assertEquals(baselineTransactions + 2, cafe.getTransactionCount());
+        }
+
+        @Test
+        @DisplayName("PF-986: should mark names that share a whole-word prefix, in either direction, but not a partial word")
+        void shouldFindSimilarNames() {
+            // arrange
+            for (String name : List.of("PFS Kroger", "pfs kroger Fuel Center", "PFS Krogerville", "PFS Kroger Pharmacy")) {
+                repository.insert(MerchantCreateRequest.builder().userId(USER_1).name(name).build());
+            }
+            repository.insert(MerchantCreateRequest.builder().userId(USER_2).name("PFS Kroger Deli").build());
+
+            // act
+            List<Merchant> rows = repository.findAllByUserId(USER_1, "pfs", PageRequest.of(0, 20)).getContent();
+
+            // assert & verify
+            assertEquals(List.of("pfs kroger Fuel Center", "PFS Kroger Pharmacy"), similarOf(rows, "PFS Kroger"));
+            assertEquals(List.of("PFS Kroger"), similarOf(rows, "pfs kroger Fuel Center"));
+            assertEquals(List.of(), similarOf(rows, "PFS Krogerville"));
+        }
+
+        @Test
+        @DisplayName("PF-986: each filter should narrow the page and its total together, alongside a search")
+        void shouldFilterByWork() {
+            // arrange
+            Long kroger = repository.insert(MerchantCreateRequest.builder().userId(USER_1).name(FILTER_KROGER).build());
+            Long fuel = repository.insert(MerchantCreateRequest.builder().userId(USER_1).name("PFF Kroger Fuel").build());
+            repository.insert(MerchantCreateRequest.builder().userId(USER_1).name("PFF Lowes").build());
+            jdbcClient.sql("""
+                    insert into merchant_description_links (user_id, merchant_id, description, normalized_description)
+                    values (1, :kroger, 'PFF KROGER #1', 'pff kroger #1')
+                    """).param("kroger", kroger).update();
+            jdbcClient.sql("insert into merchant_rules (user_id, merchant_id) values (1, :fuel)").param("fuel", fuel).update();
+            Pageable pageable = PageRequest.of(0, 20);
+
+            // act
+            Page<Merchant> noLinks = repository.findAllByUserId(USER_1, FILTER_PREFIX, MerchantListFilter.NO_LINKS, pageable);
+            Page<Merchant> noRules = repository.findAllByUserId(USER_1, FILTER_PREFIX, MerchantListFilter.NO_RULES, pageable);
+            Page<Merchant> similar = repository.findAllByUserId(USER_1, FILTER_PREFIX, MerchantListFilter.SIMILAR_NAMES, pageable);
+            Page<Merchant> firstSimilar = repository.findAllByUserId(USER_1, FILTER_PREFIX, MerchantListFilter.SIMILAR_NAMES, PageRequest.of(0, 1));
+
+            // assert & verify
+            assertEquals(List.of("PFF Kroger Fuel", "PFF Lowes"), names(noLinks));
+            assertEquals(2, noLinks.getTotalElements());
+            assertEquals(List.of(FILTER_KROGER, "PFF Lowes"), names(noRules));
+            assertEquals(List.of(FILTER_KROGER, "PFF Kroger Fuel"), names(similar));
+            assertEquals(2, firstSimilar.getTotalElements());
+            assertEquals(List.of(FILTER_KROGER), names(firstSimilar));
+        }
+
+        @Test
+        @DisplayName("PF-986: a filter with no search should cover every merchant the user has, and only theirs")
+        void shouldFilterWithoutSearch() {
+            // arrange
+            long unlinked = repository.findAllByUserId(USER_1, null, PageRequest.of(0, 500)).getContent().stream()
+                    .filter(m -> m.getLinkCount() == 0).count();
+
+            // act
+            Page<Merchant> noLinks = repository.findAllByUserId(USER_1, null, MerchantListFilter.NO_LINKS, PageRequest.of(0, 50));
+
+            // assert & verify
+            assertTrue(unlinked > 0);
+            assertEquals(unlinked, noLinks.getTotalElements());
+            assertTrue(noLinks.getContent().stream().allMatch(m -> m.getUserId().equals(USER_1) && m.getLinkCount() == 0));
         }
 
         @Test
@@ -327,4 +416,13 @@ class MerchantRepositoryTest extends BaseRepositoryTest {
         }
     }
 
+    /** the similar names the list returned for the merchant called {@code name}. */
+    private static List<String> similarOf(List<Merchant> rows, String name) {
+        return rows.stream().filter(m -> m.getName().equals(name)).findFirst().orElseThrow().getSimilarNames();
+    }
+
+    /** the names on a page, in order. */
+    private static List<String> names(Page<Merchant> page) {
+        return page.getContent().stream().map(Merchant::getName).toList();
+    }
 }

@@ -1,5 +1,6 @@
 package com.mayureshpatel.pfdataservice.controller;
 
+import com.mayureshpatel.pfdataservice.domain.merchant.MerchantListFilter;
 import com.mayureshpatel.pfdataservice.dto.merchant.DescriptionLinkCheckDto;
 import com.mayureshpatel.pfdataservice.dto.merchant.DescriptionLinkCheckRequest;
 import com.mayureshpatel.pfdataservice.dto.merchant.DescriptionLinkResultDto;
@@ -65,17 +66,21 @@ public class MerchantController {
      * @param userDetails the authenticated user
      * @param pageable    the requested page, size, and sort, defaulting to name ascending
      * @param search      an optional case-insensitive substring to match against name/city
-     * @return the requested page of the user's merchants
+     * @param filter      an optional work filter (PF-986): merchants with no links, no rules, or
+     *                    a similar name
+     * @return the requested page of the user's merchants, each with its link, rule and
+     *         transaction counts and similar names
      */
-    @Operation(summary = "List merchants", description = "Returns a page of merchants for the authenticated user, optionally filtered by a search term")
+    @Operation(summary = "List merchants", description = "Returns a page of merchants for the authenticated user, optionally filtered by a search term and one work filter (no links, no rules, similar names). Each carries its link, rule and transaction counts and similar names")
     @ApiResponse(responseCode = "200", description = "Merchants returned (possibly empty)")
     @GetMapping
     public ResponseEntity<Page<MerchantDto>> getMerchants(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PageableDefault(sort = "name") Pageable pageable,
-            @RequestParam(required = false) String search
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) MerchantListFilter filter
     ) {
-        return ResponseEntity.ok(merchantService.getAllMerchants(userDetails.getId(), search, pageable));
+        return ResponseEntity.ok(merchantService.getAllMerchants(userDetails.getId(), search, filter, pageable));
     }
 
     /**

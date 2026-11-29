@@ -1,6 +1,7 @@
 package com.mayureshpatel.pfdataservice.service;
 
 import com.mayureshpatel.pfdataservice.domain.merchant.Merchant;
+import com.mayureshpatel.pfdataservice.domain.merchant.MerchantListFilter;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantCreateRequest;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantDescriptionLinkDto;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantDto;
@@ -71,15 +72,17 @@ public class MerchantService {
 
     /**
      * Returns a page of a user's merchants (PF-320), optionally narrowed by a case-insensitive
-     * search term matched against name or city.
+     * search term matched against name or city, and by one work filter (PF-986). Each merchant
+     * carries its link, rule and transaction counts and similar names.
      *
      * @param userId   the user id
      * @param search   an optional case-insensitive substring to match against name/city
+     * @param filter   an optional work filter, or {@code null} for every merchant
      * @param pageable the requested page, size, and sort
      * @return the requested page of the user's merchants
      */
-    public Page<MerchantDto> getAllMerchants(Long userId, String search, Pageable pageable) {
-        return merchantRepository.findAllByUserId(userId, search, pageable)
+    public Page<MerchantDto> getAllMerchants(Long userId, String search, MerchantListFilter filter, Pageable pageable) {
+        return merchantRepository.findAllByUserId(userId, search, filter, pageable)
                 .map(MerchantDtoMapper::toDto);
     }
 

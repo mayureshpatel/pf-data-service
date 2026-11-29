@@ -1,5 +1,6 @@
 package com.mayureshpatel.pfdataservice.controller;
 
+import com.mayureshpatel.pfdataservice.domain.merchant.MerchantListFilter;
 import com.mayureshpatel.pfdataservice.dto.merchant.DescriptionLinkCheckDto;
 import com.mayureshpatel.pfdataservice.dto.merchant.DescriptionLinkCheckRequest;
 import com.mayureshpatel.pfdataservice.dto.merchant.LookAlikeWarningDto;
@@ -72,9 +73,10 @@ class MerchantControllerTest extends BaseControllerTest {
         @DisplayName("GET should return a page of the authenticated user's merchants")
         void getMerchants_shouldReturnPage() throws Exception {
             // arrange
-            MerchantDto dto = MerchantDto.builder().id(MERCHANT_ID).userId(USER_ID).name("Starbucks").linkCount(3).build();
+            MerchantDto dto = MerchantDto.builder().id(MERCHANT_ID).userId(USER_ID).name("Starbucks").linkCount(3)
+                    .ruleCount(2).transactionCount(17).similarNames(List.of("Starbucks Reserve")).build();
             Page<MerchantDto> page = new PageImpl<>(List.of(dto), PageRequest.of(0, 20), 1);
-            when(merchantService.getAllMerchants(eq(USER_ID), eq(null), any(Pageable.class))).thenReturn(page);
+            when(merchantService.getAllMerchants(eq(USER_ID), eq(null), eq(null), any(Pageable.class))).thenReturn(page);
 
             // act & assert & verify
             mockMvc.perform(get(BASE_URL))
@@ -83,9 +85,12 @@ class MerchantControllerTest extends BaseControllerTest {
                     .andExpect(jsonPath("$.content", hasSize(1)))
                     .andExpect(jsonPath("$.content[0].id").value(MERCHANT_ID))
                     .andExpect(jsonPath("$.content[0].name").value("Starbucks"))
-                    .andExpect(jsonPath("$.content[0].linkCount").value(3));
+                    .andExpect(jsonPath("$.content[0].linkCount").value(3))
+                    .andExpect(jsonPath("$.content[0].ruleCount").value(2))
+                    .andExpect(jsonPath("$.content[0].transactionCount").value(17))
+                    .andExpect(jsonPath("$.content[0].similarNames[0]").value("Starbucks Reserve"));
 
-            verify(merchantService).getAllMerchants(eq(USER_ID), eq(null), any(Pageable.class));
+            verify(merchantService).getAllMerchants(eq(USER_ID), eq(null), eq(null), any(Pageable.class));
         }
 
         @Test
@@ -93,13 +98,38 @@ class MerchantControllerTest extends BaseControllerTest {
         void getMerchants_shouldPassThroughSearch() throws Exception {
             // arrange
             Page<MerchantDto> page = new PageImpl<>(List.of(), PageRequest.of(0, 20), 0);
-            when(merchantService.getAllMerchants(eq(USER_ID), anyString(), any(Pageable.class))).thenReturn(page);
+            when(merchantService.getAllMerchants(eq(USER_ID), anyString(), eq(null), any(Pageable.class))).thenReturn(page);
 
             // act & assert & verify
             mockMvc.perform(get(BASE_URL).param("search", "starbucks"))
                     .andExpect(status().isOk());
 
-            verify(merchantService).getAllMerchants(eq(USER_ID), eq("starbucks"), any(Pageable.class));
+            verify(merchantService).getAllMerchants(eq(USER_ID), eq("starbucks"), eq(null), any(Pageable.class));
+        }
+
+        @Test
+        @DisplayName("PF-986: GET should pass a filter query param through to the service as its enum")
+        void getMerchants_shouldPassThroughFilter() throws Exception {
+            // arrange
+            Page<MerchantDto> page = new PageImpl<>(List.of(), PageRequest.of(0, 20), 0);
+            when(merchantService.getAllMerchants(eq(USER_ID), eq(null), eq(MerchantListFilter.SIMILAR_NAMES), any(Pageable.class)))
+                    .thenReturn(page);
+
+            // act & assert & verify
+            mockMvc.perform(get(BASE_URL).param("filter", "SIMILAR_NAMES"))
+                    .andExpect(status().isOk());
+
+            verify(merchantService).getAllMerchants(eq(USER_ID), eq(null), eq(MerchantListFilter.SIMILAR_NAMES), any(Pageable.class));
+        }
+
+        @Test
+        @DisplayName("PF-986: GET should reject an unknown filter with a 400 and never call the service")
+        void getMerchants_shouldRejectUnknownFilter() throws Exception {
+            // act & assert & verify
+            mockMvc.perform(get(BASE_URL).param("filter", "everything"))
+                    .andExpect(status().isBadRequest());
+
+            verify(merchantService, never()).getAllMerchants(any(), any(), any(), any());
         }
     }
 
@@ -115,7 +145,7 @@ class MerchantControllerTest extends BaseControllerTest {
         @DisplayName("POST should return suggestions per name, defaulting the limit to 5")
         void suggestMerchants_shouldReturnSuggestions() throws Exception {
             // arrange
-            MerchantDto kroger = new MerchantDto(MERCHANT_ID, USER_ID, "Kroger", null, null, null, null, 0);
+            MerchantDto kroger = new MerchantDto(MERCHANT_ID, USER_ID, "Kroger", null, null, null, null, 0, 0, 0, List.of());
             when(merchantService.suggestMerchants(USER_ID, List.of("KROGER, INC"), 5))
                     .thenReturn(List.of(new MerchantSuggestionDto("KROGER, INC", List.of(kroger))));
 
@@ -505,7 +535,7 @@ class MerchantControllerTest extends BaseControllerTest {
         @DisplayName("POST /{id}/description-links/check should return the warnings")
         void checkDescriptionLinks_shouldReturnWarnings() throws Exception {
             // arrange
-            MerchantDto fuel = new MerchantDto(2L, USER_ID, "Kroger Fuel Center", null, null, null, null, 0);
+            MerchantDto fuel = new MerchantDto(2L, USER_ID, "Kroger Fuel Center", null, null, null, null, 0, 0, 0, List.of());
             LookAlikeWarningDto warning = new LookAlikeWarningDto(
                     "KROGER FUEL CTR", List.of("FUEL", "CTR"), List.of(FUEL), List.of(fuel), "KROGER");
             when(descriptionLinkService.checkDescriptionLinks(USER_ID, MERCHANT_ID, List.of(STORE, FUEL)))

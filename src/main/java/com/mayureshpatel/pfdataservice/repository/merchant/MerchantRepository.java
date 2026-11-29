@@ -1,6 +1,7 @@
 package com.mayureshpatel.pfdataservice.repository.merchant;
 
 import com.mayureshpatel.pfdataservice.domain.merchant.Merchant;
+import com.mayureshpatel.pfdataservice.domain.merchant.MerchantListFilter;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantBreakdownDto;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantCreateRequest;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantUpdateRequest;
@@ -83,12 +84,8 @@ public class MerchantRepository implements JdbcRepository<Merchant, Long> {
     }
 
     /**
-     * User-scoped, paginated merchant search: matches {@code search} (case-insensitive,
-     * substring) against name or city when provided, otherwise returns every merchant for the
-     * page requested. Always sorted by name -- there's only one name concept now, unlike the
-     * original/clean-name split this replaced. Mirrors
-     * {@code TransactionRepository.findAll(FilterResult, Pageable)}'s
-     * count-then-page-then-{@link PageImpl} shape.
+     * User-scoped, paginated merchant search with no work filter; see
+     * {@link #findAllByUserId(Long, String, MerchantListFilter, Pageable)}.
      *
      * @param userId   the user id
      * @param search   an optional case-insensitive substring to match against name/city
@@ -96,24 +93,45 @@ public class MerchantRepository implements JdbcRepository<Merchant, Long> {
      * @return the requested page of the user's merchants
      */
     public Page<Merchant> findAllByUserId(Long userId, String search, Pageable pageable) {
-        boolean hasSearch = StringUtils.hasText(search);
-        String searchParam = hasSearch ? "%" + search.trim() + "%" : null;
+        return findAllByUserId(userId, search, null, pageable);
+    }
 
-        long total = jdbcClient.sql(hasSearch ? MerchantQueries.COUNT_BY_USER_ID_AND_SEARCH : MerchantQueries.COUNT_BY_USER_ID)
-                .param(SqlParams.USER_ID, userId)
-                .param("search", searchParam)
+    /**
+     * User-scoped, paginated merchant search: matches {@code search} (case-insensitive,
+     * substring) against name or city when provided, and keeps only the merchants
+     * {@code filter} selects when one is given (PF-986). Each row carries its link, rule and
+     * live transaction counts and up to three similar names. Always sorted by name. Mirrors
+     * {@code TransactionRepository.findAll(FilterResult, Pageable)}'s
+     * count-then-page-then-{@link PageImpl} shape; the count wraps the same rows as the page, so
+     * the two always agree.
+     *
+     * @param userId   the user id
+     * @param search   an optional case-insensitive substring to match against name/city
+     * @param filter   an optional work filter, or {@code null} for every merchant
+     * @param pageable the requested page, size, and sort direction
+     * @return the requested page of the user's merchants
+     */
+    public Page<Merchant> findAllByUserId(Long userId, String search, MerchantListFilter filter, Pageable pageable) {
+        boolean hasSearch = StringUtils.hasText(search);
+        String rows = MerchantQueries.LIST_ROWS_OPEN
+                + (hasSearch ? MerchantQueries.LIST_SEARCH_CLAUSE : "")
+                + MerchantQueries.LIST_ROWS_CLOSE
+                + (filter == null ? "true" : filter.condition());
+
+        Map<String, Object> params = new HashMap<>();
+        params.put(SqlParams.USER_ID, userId);
+        if (hasSearch) {
+            params.put("search", "%" + search.trim() + "%");
+        }
+
+        long total = jdbcClient.sql("select count(*) from (" + rows + ") page_rows")
+                .params(params)
                 .query(Long.class)
                 .single();
 
         String direction = pageable.getSort().isSorted() && pageable.getSort().iterator().next().getDirection().isDescending()
                 ? "desc" : "asc";
-
-        String baseSql = hasSearch ? MerchantQueries.FIND_PAGE_BY_USER_ID_AND_SEARCH : MerchantQueries.FIND_PAGE_BY_USER_ID;
         String orderClause = " order by name " + direction;
-
-        Map<String, Object> params = new HashMap<>();
-        params.put(SqlParams.USER_ID, userId);
-        params.put("search", searchParam);
 
         // Pageable.unpaged() (used by test setup that genuinely wants "every merchant") throws
         // UnsupportedOperationException from getPageSize()/getOffset() -- there's no limit/offset
@@ -124,7 +142,7 @@ public class MerchantRepository implements JdbcRepository<Merchant, Long> {
             params.put("offset", pageable.getOffset());
         }
 
-        List<Merchant> content = jdbcClient.sql(baseSql + orderClause + limitOffsetClause)
+        List<Merchant> content = jdbcClient.sql(rows + orderClause + limitOffsetClause)
                 .params(params)
                 .query(rowMapper)
                 .list();

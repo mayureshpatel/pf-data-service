@@ -6,8 +6,10 @@ import org.jspecify.annotations.NonNull;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Component;
 
+import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -60,7 +62,7 @@ public class MerchantRowMapper extends JdbcMapperUtils implements RowMapper<Merc
     }
 
     /**
-     * Maps the optional location columns and the list query's {@code link_count}, each only when
+     * Maps the optional location columns and the list query's computed columns, each only when
      * present in the result set -- split out of {@link #mapRow(ResultSet, String)} to keep that
      * method under the project's complexity threshold.
      *
@@ -84,8 +86,33 @@ public class MerchantRowMapper extends JdbcMapperUtils implements RowMapper<Merc
         if (hasColumn(safePrefix + "country", availableColumns)) {
             builder.country(rs.getString(safePrefix + "country"));
         }
+        mapListColumns(builder, rs, safePrefix, availableColumns);
+    }
+
+    /**
+     * Maps the list query's computed columns (PF-320, PF-986): the link, rule and live
+     * transaction counts and the similar names, each only when present in the result set.
+     *
+     * @param builder          the merchant being built
+     * @param rs               ResultSet containing row data
+     * @param safePrefix       the normalized column prefix
+     * @param availableColumns the columns present in the result set
+     * @throws SQLException if there is an error accessing ResultSet
+     */
+    private static void mapListColumns(Merchant.MerchantBuilder builder, ResultSet rs, String safePrefix,
+                                       Set<String> availableColumns) throws SQLException {
         if (hasColumn(safePrefix + "link_count", availableColumns)) {
             builder.linkCount(rs.getInt(safePrefix + "link_count"));
+        }
+        if (hasColumn(safePrefix + "rule_count", availableColumns)) {
+            builder.ruleCount(rs.getInt(safePrefix + "rule_count"));
+        }
+        if (hasColumn(safePrefix + "transaction_count", availableColumns)) {
+            builder.transactionCount(rs.getInt(safePrefix + "transaction_count"));
+        }
+        if (hasColumn(safePrefix + "similar_names", availableColumns)) {
+            Array names = rs.getArray(safePrefix + "similar_names");
+            builder.similarNames(names == null ? List.of() : List.of((String[]) names.getArray()));
         }
     }
 }
