@@ -318,24 +318,40 @@
                         <jvmArg>-XX:+EnableDynamicAgentLoading</jvmArg>
                     </jvmArgs>
                 </configuration>
-                <!-- PF-323: bound to the verify phase specifically, not test: mvn test (and this
-                     project's own narrow -Dtest=SingleClass invocations, e.g. PF-316's
-                     generate:api:spec npm script) never reaches verify, so those stay fast and
-                     unaffected. Only a full ./mvnw clean verify (what scripts/verify.sh now runs)
-                     triggers a mutation run. Informational only per this epic's 2026-09-03
-                     decision: deliberately no mutationThreshold/coverageThreshold here, so a low
-                     or failing score reports but never fails the build at this stage. -->
-                <executions>
-                    <execution>
-                        <id>pitest-mutation-coverage</id>
-                        <phase>verify</phase>
-                        <goals>
-                            <goal>mutationCoverage</goal>
-                        </goals>
-                    </execution>
-                </executions>
+                <!-- no execution bound here on purpose: the whole-codebase mutation run took ~7.5
+                     of verify.sh's ~9 minutes while never able to fail the build (no threshold),
+                     so it moved out of the default lifecycle into the opt-in "mutation" profile
+                     below. the configuration above still applies to direct goal invocations
+                     (mvn org.pitest:pitest-maven:mutationCoverage -DtargetClasses=...). -->
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- opt-in full mutation run: ./mvnw clean verify -Pmutation. binds pitest's
+             mutationCoverage to the verify phase (as PF-323 originally did by default).
+             informational only per the 2026-09-03 decision: no mutationThreshold or
+             coverageThreshold, so a low score reports but never fails the build. -->
+        <profile>
+            <id>mutation</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.pitest</groupId>
+                        <artifactId>pitest-maven</artifactId>
+                        <executions>
+                            <execution>
+                                <id>pitest-mutation-coverage</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>mutationCoverage</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 
 </project>
