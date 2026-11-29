@@ -24,14 +24,14 @@
 ## Testing (Backend)
 - **Tools:** JUnit5, Mockito, Testcontainers, AssertJ.
 - **Structure:** Follow the AAA pattern with exact lowercase comments: `// arrange`, `// act`, `// assert & verify`.
-- **Quality:** PiTest (`pom.xml`) is bound to the Maven `verify` phase (since PF-323), so a full
-  `./mvnw clean verify` — what `scripts/verify.sh` runs — triggers a whole-codebase mutation run
-  automatically; `mvn test` and narrower `-Dtest=SingleClass` invocations never reach `verify`, so
-  they stay fast and unaffected. It's deliberately informational only: no `mutationThreshold`/
-  `coverageThreshold` is configured, so a low or failing mutation score reports but never fails the
-  build on its own — don't cite a passing `verify.sh` run as proof of a mutation-testing bar, since
-  it isn't gating on one. For a fast, scoped check against a single class while writing tests, skip
-  the full lifecycle-bound run and invoke the goal directly: `mvn org.pitest:pitest-maven:
+- **Quality:** PiTest (`pom.xml`) is opt-in: it's bound to the Maven `verify` phase only under the
+  `mutation` profile, so a whole-codebase mutation run is `./mvnw clean verify -Pmutation`. A plain
+  `./mvnw clean verify` — what `scripts/verify.sh` runs — does **not** run PiTest (it was moved out
+  of the gate because it took ~7.5 of ~9 minutes and couldn't fail the build). It's deliberately
+  informational only: no `mutationThreshold`/`coverageThreshold` is configured, so a low or failing
+  mutation score reports but never fails the build on its own — a passing `verify.sh` run says
+  nothing about mutation scores. For a fast, scoped check against a single class while writing
+  tests, invoke the goal directly: `mvn org.pitest:pitest-maven:
   mutationCoverage -DtargetClasses=<FQCN> -DtargetTests=<FQCN>*`, then read
   `target/pit-reports/**/mutations.csv` directly rather than trusting the summary percentage.
   Adhere to Test-Driven Development (TDD) for bugs.
