@@ -27,12 +27,11 @@ public final class MerchantQueries {
             """;
 
     /**
-     * The merchant list's rows (PF-320, PF-986) before paging: each of the user's merchants with
-     * how many description links, rules and live transactions point at it, and up to three of the
-     * user's other merchants whose names it shares as a whole-word prefix ("kroger" and "kroger
-     * fuel center"), or matches outright. The caller closes the subquery after appending
-     * {@link #LIST_SEARCH_CLAUSE} when searching, then filters on the computed columns, so the
-     * filter and the count see the same rows.
+     * The merchant list's columns (PF-320, PF-986), read from a source the caller aliases
+     * {@code merchants}: all its columns, with how many description links, rules and live transactions point at it,
+     * and up to three of the user's other merchants whose names it shares as a whole-word prefix
+     * ("kroger" and "kroger fuel center"), or matches outright. Shared by {@link #LIST_ROWS_OPEN}
+     * and {@link #LIST_PAGE_OPEN}, so the filtered and unfiltered lists compute them the same way.
      *
      * <p>The similar names come from two disjoint probes of
      * {@code idx_merchants_user_id_normalized_name} (V49, PF-998) rather than one {@code or},
@@ -42,9 +41,8 @@ public final class MerchantQueries {
      * because {@code starts_with} only becomes an index range for a constant prefix.
      */
     // language=SQL
-    public static final String LIST_ROWS_OPEN = """
-            select * from (
-                select merchants.*,
+    private static final String LIST_COLUMNS = """
+                       merchants.*,
                        (select count(*) from merchant_description_links links
                         where links.merchant_id = merchants.id) as link_count,
                        (select count(*) from merchant_rules rules
@@ -70,9 +68,17 @@ public final class MerchantQueries {
                                      and lower(btrim(other.name)) ~<~ (lower(btrim(merchants.name)) || '!')) near
                              order by lower(near.name)
                              limit 3) as similar_names
-                from merchants
-                where user_id = :userId
             """;
+
+    /**
+     * The merchant list's rows before paging, for a list filtered on a computed column (PF-986):
+     * each of the user's merchants with {@link #LIST_COLUMNS}. The caller closes the subquery
+     * after appending {@link #LIST_SEARCH_CLAUSE} when searching, then filters on the computed
+     * columns, so the filter and the count see the same rows. Every candidate row needs its
+     * computed columns here, since the filter reads them.
+     */
+    public static final String LIST_ROWS_OPEN = "select * from (select " + LIST_COLUMNS
+            + " from merchants where user_id = :userId ";
 
     /** Narrows {@link #LIST_ROWS_OPEN} to a case-insensitive name or city substring. */
     // language=SQL
@@ -82,6 +88,20 @@ public final class MerchantQueries {
 
     /** Closes {@link #LIST_ROWS_OPEN}; a filter condition on the computed columns follows. */
     public static final String LIST_ROWS_CLOSE = ") listed where ";
+
+    /**
+     * Opens an unfiltered list page (PF-1002). The caller appends {@link #LIST_SEARCH_CLAUSE}
+     * when searching, then the name order and the limit/offset, then {@link #LIST_PAGE_CLOSE} and
+     * the name order again. The page's merchants are picked from {@code merchants} alone, so
+     * {@link #LIST_COLUMNS} runs only for the rows returned: postgres evaluates a select list for
+     * every row an {@code offset} skips, which put the last page of a 10k-merchant list near
+     * 350 ms when the columns were computed before paging.
+     */
+    public static final String LIST_PAGE_OPEN = "select " + LIST_COLUMNS
+            + " from (select * from merchants where user_id = :userId ";
+
+    /** Closes {@link #LIST_PAGE_OPEN}'s page of merchants; the name order follows. */
+    public static final String LIST_PAGE_CLOSE = ") merchants";
 
     // language=SQL
     public static final String FIND_BY_IDS_AND_USER_ID = """

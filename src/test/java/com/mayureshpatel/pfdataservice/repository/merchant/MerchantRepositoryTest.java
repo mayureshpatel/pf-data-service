@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 import java.math.BigDecimal;
@@ -47,6 +48,8 @@ class MerchantRepositoryTest extends BaseRepositoryTest {
     private static final String FILTER_PREFIX = "pff";
     private static final String FILTER_KROGER = "PFF Kroger";
     private static final String CITY_ATLANTA = "Atlanta";
+    private static final String PAGE_KROGER = "PFP Kroger";
+    private static final String PAGE_KROGER_FUEL = "PFP Kroger Fuel";
 
     /**
      * {@code findById}/{@code findAllByUserId} read correctly against the baseline fixture; the
@@ -226,6 +229,52 @@ class MerchantRepositoryTest extends BaseRepositoryTest {
             // assert & verify
             assertThat(similarOf(rows, "PFL Kroger")).containsExactly("PFL Kroger Bakery", "PFL Kroger Deli", "PFL Kroger Fuel");
             assertThat(similarOf(rows, "PFL Kroger Deli")).containsExactly("PFL Kroger");
+        }
+
+        @Test
+        @DisplayName("PF-1002: a later unfiltered page in descending order should carry its own rows' counts and similar names")
+        void shouldComputeColumnsForALaterDescendingPage() {
+            // arrange
+            for (String name : List.of("PFP Aldi", PAGE_KROGER, PAGE_KROGER_FUEL, "PFP Publix", "PFP Target")) {
+                repository.insert(MerchantCreateRequest.builder().userId(USER_1).name(name).build());
+            }
+            Long fuel = jdbcClient.sql("select id from merchants where user_id = :userId and name = :name")
+                    .param("userId", USER_1).param("name", PAGE_KROGER_FUEL).query(Long.class).single();
+            jdbcClient.sql("""
+                    insert into merchant_description_links (user_id, merchant_id, description, normalized_description)
+                    values (1, :id, 'KROGER FUEL 1', 'kroger fuel 1'), (1, :id, 'KROGER FUEL 2', 'kroger fuel 2')
+                    """).param("id", fuel).update();
+            jdbcClient.sql("insert into merchant_rules (user_id, merchant_id) values (1, :id)").param("id", fuel).update();
+
+            // act
+            Page<Merchant> page = repository.findAllByUserId(USER_1, "pfp", PageRequest.of(1, 2, Sort.by(Sort.Direction.DESC, "name")));
+
+            // assert & verify
+            assertThat(page.getTotalElements()).isEqualTo(5);
+            assertThat(page.getContent()).extracting(Merchant::getName).containsExactly(PAGE_KROGER_FUEL, PAGE_KROGER);
+            Merchant krogerFuel = page.getContent().get(0);
+            Merchant kroger = page.getContent().get(1);
+            assertThat(krogerFuel.getLinkCount()).isEqualTo(2);
+            assertThat(krogerFuel.getRuleCount()).isEqualTo(1);
+            assertThat(kroger.getLinkCount()).isZero();
+            assertThat(kroger.getRuleCount()).isZero();
+            assertThat(similarOf(page.getContent(), PAGE_KROGER)).containsExactly(PAGE_KROGER_FUEL);
+            assertThat(similarOf(page.getContent(), PAGE_KROGER_FUEL)).containsExactly(PAGE_KROGER);
+        }
+
+        @Test
+        @DisplayName("PF-1002: an unpaged, unfiltered list should return every merchant in name order")
+        void shouldReturnEveryMerchantUnpaged() {
+            // arrange
+            List<String> paged = repository.findAllByUserId(USER_1, null, PageRequest.of(0, 20)).getContent().stream()
+                    .map(Merchant::getName).toList();
+
+            // act
+            Page<Merchant> all = repository.findAllByUserId(USER_1, null, Pageable.unpaged());
+
+            // assert & verify
+            assertThat(all.getTotalElements()).isEqualTo(4);
+            assertThat(all.getContent()).extracting(Merchant::getName).containsExactlyElementsOf(paged).hasSize(4);
         }
 
         @Test

@@ -100,7 +100,10 @@ public class MerchantRepository implements JdbcRepository<Merchant, Long> {
      * User-scoped, paginated merchant search: matches {@code search} (case-insensitive,
      * substring) against name or city when provided, and keeps only the merchants
      * {@code filter} selects when one is given (PF-986). Each row carries its link, rule and
-     * live transaction counts and up to three similar names. Always sorted by name. Mirrors
+     * live transaction counts and up to three similar names. Always sorted by name. With no
+     * filter, the page's merchants are chosen before those columns are computed (PF-1002), so a
+     * deep page costs about what the first one does; a filter reads the columns, so every
+     * candidate row needs them and the filtered page computes them before paging. Mirrors
      * {@code TransactionRepository.findAll(FilterResult, Pageable)}'s
      * count-then-page-then-{@link PageImpl} shape; the count wraps the same rows as the page, so
      * the two always agree.
@@ -142,12 +145,36 @@ public class MerchantRepository implements JdbcRepository<Merchant, Long> {
             params.put("offset", pageable.getOffset());
         }
 
-        List<Merchant> content = jdbcClient.sql(rows + orderClause + limitOffsetClause)
+        String pageSql = filter == null
+                ? unfilteredPageSql(hasSearch, orderClause + limitOffsetClause, orderClause)
+                : rows + orderClause + limitOffsetClause;
+
+        List<Merchant> content = jdbcClient.sql(pageSql)
                 .params(params)
                 .query(rowMapper)
                 .list();
 
         return new PageImpl<>(content, pageable, total);
+    }
+
+    /**
+     * Builds the unfiltered list page (PF-1002): picks the page's merchants from {@code merchants}
+     * alone, then computes the link, rule and transaction counts and similar names for those rows
+     * only. Postgres evaluates a select list for every row an {@code offset} skips, so computing
+     * the columns before paging made the last page of a 10k-merchant list ~100x slower than the
+     * first.
+     *
+     * @param hasSearch   whether to narrow the merchants by {@link MerchantQueries#LIST_SEARCH_CLAUSE}
+     * @param pageClause  the name order plus the limit/offset that picks the page
+     * @param orderClause the name order the computed rows are returned in
+     * @return the page query
+     */
+    private static String unfilteredPageSql(boolean hasSearch, String pageClause, String orderClause) {
+        return MerchantQueries.LIST_PAGE_OPEN
+                + (hasSearch ? MerchantQueries.LIST_SEARCH_CLAUSE : "")
+                + pageClause
+                + MerchantQueries.LIST_PAGE_CLOSE
+                + orderClause;
     }
 
     /**
