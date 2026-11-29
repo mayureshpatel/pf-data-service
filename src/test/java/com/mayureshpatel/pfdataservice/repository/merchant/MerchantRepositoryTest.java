@@ -21,6 +21,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -50,6 +51,8 @@ class MerchantRepositoryTest extends BaseRepositoryTest {
     private static final String CITY_ATLANTA = "Atlanta";
     private static final String PAGE_KROGER = "PFP Kroger";
     private static final String PAGE_KROGER_FUEL = "PFP Kroger Fuel";
+    private static final String TIED_NAME = "PFT Same Name";
+    private static final String TIED_SEARCH = "pft";
 
     /**
      * {@code findById}/{@code findAllByUserId} read correctly against the baseline fixture; the
@@ -278,6 +281,31 @@ class MerchantRepositoryTest extends BaseRepositoryTest {
         }
 
         @Test
+        @DisplayName("PF-1003: merchants sharing a name should each land on exactly one page, in id order, with or without a filter")
+        void shouldPageMerchantsThatShareANameByIdWithinTheName() {
+            // arrange
+            List<Long> ids = new ArrayList<>();
+            for (int i = 0; i < 3; i++) {
+                ids.add(repository.insert(MerchantCreateRequest.builder().userId(USER_1).name(TIED_NAME).build()));
+            }
+            // rewriting the first row moves it to the end of the heap, so heap order no longer matches id order
+            jdbcClient.sql("update merchants set city = 'Moved' where id = :id").param("id", ids.get(0)).update();
+            List<Long> descending = List.of(ids.get(2), ids.get(1), ids.get(0));
+
+            // act
+            List<Long> ascUnfiltered = idsPageByPage(null, Sort.Direction.ASC);
+            List<Long> descUnfiltered = idsPageByPage(null, Sort.Direction.DESC);
+            List<Long> ascFiltered = idsPageByPage(MerchantListFilter.NO_RULES, Sort.Direction.ASC);
+            List<Long> descFiltered = idsPageByPage(MerchantListFilter.NO_RULES, Sort.Direction.DESC);
+
+            // assert & verify
+            assertThat(ascUnfiltered).containsExactlyElementsOf(ids);
+            assertThat(descUnfiltered).containsExactlyElementsOf(descending);
+            assertThat(ascFiltered).containsExactlyElementsOf(ids);
+            assertThat(descFiltered).containsExactlyElementsOf(descending);
+        }
+
+        @Test
         @DisplayName("PF-986: each filter should narrow the page and its total together, alongside a search")
         void shouldFilterByWork() {
             // arrange
@@ -356,6 +384,16 @@ class MerchantRepositoryTest extends BaseRepositoryTest {
 
             // assert & verify
             assertTrue(result.isEmpty());
+        }
+
+        /** Reads the tied merchants one per page, so each page's pick decides which one comes next. */
+        private List<Long> idsPageByPage(MerchantListFilter filter, Sort.Direction direction) {
+            List<Long> seen = new ArrayList<>();
+            for (int page = 0; page < 3; page++) {
+                repository.findAllByUserId(USER_1, TIED_SEARCH, filter, PageRequest.of(page, 1, Sort.by(direction, "name")))
+                        .getContent().forEach(m -> seen.add(m.getId()));
+            }
+            return seen;
         }
     }
 
