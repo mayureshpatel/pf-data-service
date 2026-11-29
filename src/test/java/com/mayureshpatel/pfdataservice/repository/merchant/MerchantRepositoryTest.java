@@ -23,6 +23,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Verifies {@code MerchantRepository} against a real PostgreSQL instance (via {@link BaseRepositoryTest}'s Testcontainers setup and a shared baseline fixture), exercising the JDBC Client mapping, pagination, search, and ownership-scoped writes directly rather than mocking them. */
@@ -188,6 +189,43 @@ class MerchantRepositoryTest extends BaseRepositoryTest {
             assertEquals(List.of("pfs kroger Fuel Center", "PFS Kroger Pharmacy"), similarOf(rows, "PFS Kroger"));
             assertEquals(List.of("PFS Kroger"), similarOf(rows, "pfs kroger Fuel Center"));
             assertEquals(List.of(), similarOf(rows, "PFS Krogerville"));
+        }
+
+        @Test
+        @DisplayName("PF-998: should match exact names past case and outer spaces, prefixes at any word, and nothing past punctuation")
+        void shouldFindSimilarNamesAtEveryWordBoundary() {
+            // arrange
+            for (String name : List.of("PFW Shell", " pfw shell ", "PFW Shell!", "PFW Shell Oil Co", "pfw shell oil",
+                    "PFW Café", "pfw café Bleu", "PFW Caféteria", "PFW Kroger", "PFW Kroger  Fuel", "PFW Kroger Fuel Station")) {
+                repository.insert(MerchantCreateRequest.builder().userId(USER_1).name(name).build());
+            }
+
+            // act
+            List<Merchant> rows = repository.findAllByUserId(USER_1, "pfw", PageRequest.of(0, 20)).getContent();
+
+            // assert & verify
+            assertThat(similarOf(rows, "PFW Shell")).containsExactlyInAnyOrder(" pfw shell ", "pfw shell oil", "PFW Shell Oil Co");
+            assertThat(similarOf(rows, "PFW Shell Oil Co")).containsExactlyInAnyOrder(" pfw shell ", "PFW Shell", "pfw shell oil");
+            assertThat(similarOf(rows, "PFW Shell!")).isEmpty();
+            assertThat(similarOf(rows, "PFW Café")).containsExactly("pfw café Bleu");
+            assertThat(similarOf(rows, "PFW Kroger  Fuel")).containsExactly("PFW Kroger");
+            assertThat(similarOf(rows, "PFW Kroger Fuel Station")).containsExactly("PFW Kroger");
+        }
+
+        @Test
+        @DisplayName("PF-998: should keep the first three similar names in name order")
+        void shouldLimitSimilarNamesToTheFirstThree() {
+            // arrange
+            for (String name : List.of("PFL Kroger", "PFL Kroger Pharmacy", "PFL Kroger Deli", "PFL Kroger Fuel", "PFL Kroger Bakery")) {
+                repository.insert(MerchantCreateRequest.builder().userId(USER_1).name(name).build());
+            }
+
+            // act
+            List<Merchant> rows = repository.findAllByUserId(USER_1, "pfl", PageRequest.of(0, 20)).getContent();
+
+            // assert & verify
+            assertThat(similarOf(rows, "PFL Kroger")).containsExactly("PFL Kroger Bakery", "PFL Kroger Deli", "PFL Kroger Fuel");
+            assertThat(similarOf(rows, "PFL Kroger Deli")).containsExactly("PFL Kroger");
         }
 
         @Test

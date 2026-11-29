@@ -33,6 +33,13 @@ public final class MerchantQueries {
      * fuel center"), or matches outright. The caller closes the subquery after appending
      * {@link #LIST_SEARCH_CLAUSE} when searching, then filters on the computed columns, so the
      * filter and the count see the same rows.
+     *
+     * <p>The similar names come from two disjoint probes of
+     * {@code idx_merchants_user_id_normalized_name} (V49, PF-998) rather than one {@code or},
+     * which kept the planner from using any index: other names equal to this one or to one of its
+     * whole-word prefixes, then other names inside the byte range that starts with this name plus
+     * a space (space is {@code 0x20}, so {@code '!'} closes it). The prefix range is written out
+     * because {@code starts_with} only becomes an index range for a constant prefix.
      */
     // language=SQL
     public static final String LIST_ROWS_OPEN = """
@@ -44,14 +51,24 @@ public final class MerchantQueries {
                         where rules.merchant_id = merchants.id) as rule_count,
                        (select count(*) from transactions t
                         where t.merchant_id = merchants.id and t.deleted_at is null) as transaction_count,
-                       array(select other.name
-                             from merchants other
-                             where other.user_id = merchants.user_id
-                               and other.id <> merchants.id
-                               and (lower(btrim(other.name)) = lower(btrim(merchants.name))
-                                    or starts_with(lower(btrim(other.name)), lower(btrim(merchants.name)) || ' ')
-                                    or starts_with(lower(btrim(merchants.name)), lower(btrim(other.name)) || ' '))
-                             order by lower(other.name)
+                       array(select near.name
+                             from (select other.name
+                                   from merchants other
+                                   where other.user_id = merchants.user_id
+                                     and other.id <> merchants.id
+                                     and lower(btrim(other.name)) = any(
+                                             array[lower(btrim(merchants.name))]
+                                             -- the space after the slice colon keeps spring from reading ":i" as a parameter
+                                             || array(select array_to_string(words[1 : i], ' ')
+                                                      from (select string_to_array(lower(btrim(merchants.name)), ' ') as words) split,
+                                                           generate_series(1, cardinality(words) - 1) i))
+                                   union all
+                                   select other.name
+                                   from merchants other
+                                   where other.user_id = merchants.user_id
+                                     and lower(btrim(other.name)) ~>=~ (lower(btrim(merchants.name)) || ' ')
+                                     and lower(btrim(other.name)) ~<~ (lower(btrim(merchants.name)) || '!')) near
+                             order by lower(near.name)
                              limit 3) as similar_names
                 from merchants
                 where user_id = :userId
