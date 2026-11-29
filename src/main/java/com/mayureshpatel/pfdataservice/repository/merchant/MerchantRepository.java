@@ -100,8 +100,9 @@ public class MerchantRepository implements JdbcRepository<Merchant, Long> {
      * User-scoped, paginated merchant search: matches {@code search} (case-insensitive,
      * substring) against name or city when provided, and keeps only the merchants
      * {@code filter} selects when one is given (PF-986). Each row carries its link, rule and
-     * live transaction counts and up to three similar names. Always sorted by name. With no
-     * filter, the page's merchants are chosen before those columns are computed (PF-1002), so a
+     * live transaction counts and up to three similar names. Always sorted by name, then by id
+     * among merchants sharing a name (PF-1003), so every merchant lands on exactly one page.
+     * With no filter, the page's merchants are chosen before those columns are computed (PF-1002), so a
      * deep page costs about what the first one does; a filter reads the columns, so every
      * candidate row needs them and the filtered page computes them before paging. Mirrors
      * {@code TransactionRepository.findAll(FilterResult, Pageable)}'s
@@ -134,7 +135,9 @@ public class MerchantRepository implements JdbcRepository<Merchant, Long> {
 
         String direction = pageable.getSort().isSorted() && pageable.getSort().iterator().next().getDirection().isDescending()
                 ? "desc" : "asc";
-        String orderClause = " order by name " + direction;
+        // names aren't unique per user, so id breaks ties: without it a tied merchant could land on
+        // two pages or none (pf-1003). idx_merchants_user_id_name_id (v51) serves this order
+        String orderClause = " order by name " + direction + ", id " + direction;
 
         // Pageable.unpaged() (used by test setup that genuinely wants "every merchant") throws
         // UnsupportedOperationException from getPageSize()/getOffset() -- there's no limit/offset
