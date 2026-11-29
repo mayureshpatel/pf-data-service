@@ -14,7 +14,9 @@ import java.util.List;
  * @param rule             the other merchant's rule, or {@code null} when it wins through a link
  * @param descriptionCount how many distinct descriptions (case and spacing folded) are in the group
  * @param transactionCount how many of the user's live transactions use them
- * @param descriptions     up to {@value #MAX_DESCRIPTIONS} of the descriptions, most used first
+ * @param descriptions     the descriptions, most used first: up to {@value #MAX_DESCRIPTIONS} in a
+ *                         match preview, up to {@value #MAX_LOSS_DESCRIPTIONS} in a saved rule's
+ *                         losses (PF-985), where they are listed for the user to look through
  */
 public record MerchantRuleOverlapDto(
         MerchantRuleOverlapOutcome outcome,
@@ -29,4 +31,7 @@ public record MerchantRuleOverlapDto(
 
     /** The most sample descriptions one overlap group lists. */
     public static final int MAX_DESCRIPTIONS = 5;
+
+    /** The most descriptions one loss group of a saved rule lists (PF-985). */
+    public static final int MAX_LOSS_DESCRIPTIONS = 50;
 }

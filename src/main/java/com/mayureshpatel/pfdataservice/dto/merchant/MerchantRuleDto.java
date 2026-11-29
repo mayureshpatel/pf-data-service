@@ -20,9 +20,14 @@ import java.util.List;
  * @param maxAmount optional upper bound on the absolute amount
  * @param matchedDescriptionCount  how many distinct descriptions (case and spacing folded) of the
  *                                 user's live transactions the rule matches, whether or not it wins
- *                                 them; only filled when the rules are listed for one merchant
- *                                 (PF-981), otherwise {@code null}
+ *                                 them; filled when rules are listed (PF-981, and for the full list
+ *                                 since PF-985), {@code null} on a single rule
  * @param matchedTransactionCount  how many of the user's live transactions it matches, same terms
+ * @param losses                   where import would give some of the rule's matches to another
+ *                                 merchant, one group per winning merchant, rule and reason, as
+ *                                 {@link MerchantRuleOverlapOutcome#OTHER_WINS} overlaps (PF-985);
+ *                                 only filled when the rules are listed for one merchant, otherwise
+ *                                 {@code null}
  */
 @Builder(toBuilder = true)
 public record MerchantRuleDto(
@@ -35,6 +40,7 @@ public record MerchantRuleDto(
         BigDecimal minAmount,
         BigDecimal maxAmount,
         Integer matchedDescriptionCount,
-        Integer matchedTransactionCount
+        Integer matchedTransactionCount,
+        List<MerchantRuleOverlapDto> losses
 ) {
 }
