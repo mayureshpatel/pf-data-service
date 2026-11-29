@@ -6,6 +6,9 @@ import com.mayureshpatel.pfdataservice.domain.merchant.MerchantRule;
 import com.mayureshpatel.pfdataservice.domain.user.User;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleCreateRequest;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleDto;
+import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleOverlapDto;
+import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleOverlapOutcome;
+import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleOverlapReason;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleUpdateRequest;
 import com.mayureshpatel.pfdataservice.dto.transaction.DescriptionAmountDto;
 import com.mayureshpatel.pfdataservice.exception.ResourceNotFoundException;
@@ -28,6 +31,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -52,6 +56,8 @@ class MerchantRuleServiceTest {
     private TransactionRepository transactionRepository;
     @Mock
     private MerchantRuleMatchCounter matchCounter;
+    @Mock
+    private MerchantRuleMatchPreviewService matchPreviewService;
 
     @InjectMocks
     private MerchantRuleService service;
@@ -73,15 +79,19 @@ class MerchantRuleServiceTest {
                 .build();
     }
 
-    /** {@code getRules} maps every repository row for the user to a {@link MerchantRuleDto}. */
+    /** {@code getRules} maps every repository row for the user to a {@link MerchantRuleDto} with its match counts (PF-985). */
     @Nested
     @DisplayName("getRules")
     class GetRulesTests {
         @Test
-        @DisplayName("should return list of rule DTOs")
-        void shouldReturnRules() {
+        @DisplayName("should return every rule with its match counts, reading the ledger once")
+        void shouldReturnRulesWithCounts() {
             // arrange
-            when(merchantRuleRepository.findByUserId(USER_ID)).thenReturn(List.of(savedRule(USER_ID)));
+            MerchantRule rule = savedRule(USER_ID);
+            List<DescriptionAmountDto> ledger = List.of(new DescriptionAmountDto("OLD STORE", new BigDecimal("-3.00")));
+            when(merchantRuleRepository.findByUserId(USER_ID)).thenReturn(List.of(rule));
+            when(transactionRepository.findDescriptionAmounts(USER_ID)).thenReturn(ledger);
+            when(matchCounter.count(List.of(rule), ledger)).thenReturn(Map.of(RULE_ID, new MerchantRuleMatchCounter.Counts(4, 11)));
 
             // act
             List<MerchantRuleDto> result = service.getRules(USER_ID);
@@ -90,6 +100,25 @@ class MerchantRuleServiceTest {
             assertEquals(1, result.size());
             assertEquals(List.of("OLD"), result.get(0).keywords());
             assertEquals(USER_ID, result.get(0).userId());
+            assertEquals(4, result.get(0).matchedDescriptionCount());
+            assertEquals(11, result.get(0).matchedTransactionCount());
+            assertNull(result.get(0).losses());
+            verify(transactionRepository).findDescriptionAmounts(USER_ID);
+            verifyNoInteractions(matchPreviewService);
+        }
+
+        @Test
+        @DisplayName("should return an empty list without reading the ledger when the user has no rules")
+        void shouldSkipLedgerWithoutRules() {
+            // arrange
+            when(merchantRuleRepository.findByUserId(USER_ID)).thenReturn(List.of());
+
+            // act
+            List<MerchantRuleDto> result = service.getRules(USER_ID);
+
+            // assert & verify
+            assertTrue(result.isEmpty());
+            verifyNoInteractions(transactionRepository, matchCounter);
         }
     }
 
@@ -300,15 +329,16 @@ class MerchantRuleServiceTest {
 
     /**
      * {@code getRulesForMerchant} (PF-981) checks the merchant is the user's, keeps only that
-     * merchant's rules, and fills each with its match counts over the user's ledger.
+     * merchant's rules, and fills each with its match counts over the user's ledger and, since
+     * PF-985, its losses ranked among all of the user's rules.
      */
     @Nested
     @DisplayName("getRulesForMerchant")
     class GetRulesForMerchantTests {
 
         @Test
-        @DisplayName("should return only the merchant's rules with their match counts")
-        void shouldReturnRulesWithCounts() {
+        @DisplayName("should return only the merchant's rules with their match counts and losses")
+        void shouldReturnRulesWithCountsAndLosses() {
             // arrange
             MerchantRule own = savedRule(USER_ID);
             MerchantRule other = MerchantRule.builder().id(101L).user(User.builder().id(USER_ID).build())
@@ -318,6 +348,9 @@ class MerchantRuleServiceTest {
             when(merchantRuleRepository.findByUserId(USER_ID)).thenReturn(List.of(own, other));
             when(transactionRepository.findDescriptionAmounts(USER_ID)).thenReturn(ledger);
             when(matchCounter.count(List.of(own), ledger)).thenReturn(Map.of(RULE_ID, new MerchantRuleMatchCounter.Counts(2, 9)));
+            MerchantRuleOverlapDto loss = new MerchantRuleOverlapDto(MerchantRuleOverlapOutcome.OTHER_WINS,
+                    MerchantRuleOverlapReason.LONGER_KEYWORDS, 77L, "Kroger Fuel Center", null, 1, 3, List.of("OLD FUEL"));
+            when(matchPreviewService.losses(USER_ID, List.of(own, other), own)).thenReturn(List.of(loss));
 
             // act
             List<MerchantRuleDto> result = service.getRulesForMerchant(USER_ID, MERCHANT_ID);
@@ -327,6 +360,7 @@ class MerchantRuleServiceTest {
             assertEquals(RULE_ID, result.get(0).id());
             assertEquals(2, result.get(0).matchedDescriptionCount());
             assertEquals(9, result.get(0).matchedTransactionCount());
+            assertEquals(List.of(loss), result.get(0).losses());
             verify(merchantService).requireOwnedMerchant(USER_ID, MERCHANT_ID);
         }
 
@@ -341,7 +375,7 @@ class MerchantRuleServiceTest {
 
             // assert & verify
             assertTrue(result.isEmpty());
-            verifyNoInteractions(transactionRepository, matchCounter);
+            verifyNoInteractions(transactionRepository, matchCounter, matchPreviewService);
         }
 
         @Test
@@ -353,7 +387,7 @@ class MerchantRuleServiceTest {
 
             // act & assert & verify
             assertThrows(ResourceNotFoundException.class, () -> service.getRulesForMerchant(USER_ID, MERCHANT_ID));
-            verifyNoInteractions(merchantRuleRepository, transactionRepository, matchCounter);
+            verifyNoInteractions(merchantRuleRepository, transactionRepository, matchCounter, matchPreviewService);
         }
     }
 }

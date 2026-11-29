@@ -45,14 +45,15 @@ public class MerchantRuleController {
     private final MerchantRuleCoverageService merchantRuleCoverageService;
 
     /**
-     * Returns the authenticated user's merchant rules, in rule priority order. With
-     * {@code merchantId}, only that merchant's rules, each with its match counts (PF-981).
+     * Returns the authenticated user's merchant rules, in rule priority order, each with its match
+     * counts (PF-981; the full list since PF-985). With {@code merchantId}, only that merchant's
+     * rules, each also with its losses to other merchants (PF-985).
      *
      * @param userDetails the authenticated user
-     * @param merchantId  optional merchant to list the rules of, with match counts
+     * @param merchantId  optional merchant to list the rules of, with their losses as well as match counts
      * @return the user's rules
      */
-    @Operation(operationId = "getMerchantRules", summary = "List merchant rules", description = "Returns the authenticated user's merchant rules in priority order; with merchantId, only that merchant's rules, each with matchedDescriptionCount and matchedTransactionCount")
+    @Operation(operationId = "getMerchantRules", summary = "List merchant rules", description = "Returns the authenticated user's merchant rules in priority order, each with matchedDescriptionCount and matchedTransactionCount; with merchantId, only that merchant's rules, each also with its losses: where import would give some of its matches to another merchant, and why")
     @ApiResponse(responseCode = "200", description = "Rules returned (possibly empty)")
     @ApiResponse(responseCode = "404", description = "merchantId is not the authenticated user's")
     @GetMapping
