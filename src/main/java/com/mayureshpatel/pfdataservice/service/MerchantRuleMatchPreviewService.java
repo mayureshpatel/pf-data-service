@@ -130,7 +130,39 @@ public class MerchantRuleMatchPreviewService {
                 rows.size() > MAX_ROWS,
                 rows.stream().limit(MAX_ROWS).toList(),
                 willAssignIds(rows),
-                overlaps(matched, ranked, draft, target, links));
+                overlaps(matched, ranked, draft, target, links, true, MerchantRuleOverlapDto.MAX_DESCRIPTIONS));
+    }
+
+    /**
+     * Where a saved rule loses (PF-985): the descriptions it matches that import would give to
+     * another merchant, through an exact link or a rule ranked ahead of it, grouped by that
+     * merchant, its deciding rule and the reason. The same resolution as a preview's
+     * {@link MerchantRuleOverlapOutcome#OTHER_WINS} overlaps, for a rule that is already saved, so
+     * the merchant panel can warn about it without a preview per rule.
+     *
+     * @param userId     the calling user's id; only their links and transactions are read
+     * @param savedRules all of the user's saved rules, which the rule is ranked among
+     * @param rule       one of {@code savedRules}, with its merchant
+     * @return the loss groups, biggest first, each with up to
+     *         {@link MerchantRuleOverlapDto#MAX_LOSS_DESCRIPTIONS} descriptions; empty when the rule
+     *         has no merchant or no non-blank keyword
+     */
+    public List<MerchantRuleOverlapDto> losses(Long userId, List<MerchantRule> savedRules, MerchantRule rule) {
+        Merchant target = rule.getMerchant();
+        List<String> keywords = nonBlank(rule.getKeywords());
+        if (target == null || target.getId() == null || keywords.isEmpty()) {
+            return List.of();
+        }
+        List<MerchantRule> ranked = RuleOrdering.rank(savedRules, rule, rule.getId());
+        List<Transaction> matched = transactionRepository.findCandidatesByDescriptionKeywords(userId, keywords)
+                .stream()
+                .filter(transaction -> matches(transaction, rule))
+                .toList();
+        if (matched.isEmpty()) {
+            return List.of();
+        }
+        return overlaps(matched, ranked, rule, target, linkedMerchants(userId, matched),
+                false, MerchantRuleOverlapDto.MAX_LOSS_DESCRIPTIONS);
     }
 
     /**
@@ -178,10 +210,13 @@ public class MerchantRuleMatchPreviewService {
      * @param draft   the draft rule
      * @param target  the merchant the draft points at, or null
      * @param links   every matched description's link, or null when there is no target
+     * @param withWins whether to group the descriptions the draft wins too, or only those it loses
+     * @param sampleLimit the most descriptions each group lists
      * @return the overlap groups, other-merchant wins first, then by transaction count
      */
     private List<MerchantRuleOverlapDto> overlaps(List<Transaction> matched, List<MerchantRule> ranked,
-                                                  MerchantRule draft, Merchant target, Map<String, Merchant> links) {
+                                                  MerchantRule draft, Merchant target, Map<String, Merchant> links,
+                                                  boolean withWins, int sampleLimit) {
         if (target == null || links == null || matched.isEmpty()) {
             return List.of();
         }
@@ -203,6 +238,9 @@ public class MerchantRuleMatchPreviewService {
                 continue;
             }
             if (draft.equals(winner)) {
+                if (!withWins) {
+                    continue;
+                }
                 MerchantRule rival = strongestRival(ranked, draft, target, transaction);
                 if (rival != null) {
                     group(groups, MerchantRuleOverlapOutcome.THIS_RULE_WINS, reason(draft, rival), rival.getMerchant(), rival, description);
@@ -212,7 +250,7 @@ public class MerchantRuleMatchPreviewService {
             }
         }
         return groups.values().stream()
-                .map(OverlapGroup::toDto)
+                .map(overlapGroup -> overlapGroup.toDto(sampleLimit))
                 .sorted(OVERLAP_ORDER)
                 .toList();
     }
@@ -305,10 +343,10 @@ public class MerchantRuleMatchPreviewService {
             transactions++;
         }
 
-        private MerchantRuleOverlapDto toDto() {
+        private MerchantRuleOverlapDto toDto(int sampleLimit) {
             List<String> samples = countByKey.entrySet().stream()
                     .sorted(Map.Entry.<String, Integer>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
-                    .limit(MerchantRuleOverlapDto.MAX_DESCRIPTIONS)
+                    .limit(sampleLimit)
                     .map(entry -> spellingByKey.get(entry.getKey()))
                     .toList();
             return new MerchantRuleOverlapDto(outcome, reason, merchant.getId(), merchant.getName(),

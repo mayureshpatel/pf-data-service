@@ -25,6 +25,7 @@ public final class MerchantRuleDtoMapper {
                 rule.getMinAmount(),
                 rule.getMaxAmount(),
                 null,
+                null,
                 null
         );
     }

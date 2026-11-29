@@ -66,6 +66,14 @@ class MerchantRuleMatchPreviewServiceTest {
     private static final String KROGER_NAME = "Kroger";
     private static final String FUEL_SUFFIX = " FUEL";
     private static final String AMOUNT = "-25.00";
+    private static final String KROGER_KEYWORD = "kroger";
+    private static final String KROGER_PREFIX = "KROGER ";
+    private static final String FUEL_KEYWORD = "kroger fuel";
+    private static final String FUEL_CENTER_NAME = "Kroger Fuel Center";
+    private static final String LINKED_STORE_NAME = "Linked Store";
+    private static final String KROGER_ONE = "KROGER #1";
+    private static final String KROGER_FUEL_TWO = "KROGER FUEL #2";
+    private static final String KROGER_LINKED = "KROGER LINKED";
     private static final OffsetDateTime BASE_DATE = OffsetDateTime.of(2026, 10, 1, 0, 0, 0, 0, ZoneOffset.UTC);
     private static final Merchant OWNED = Merchant.builder().id(60L).name("Owned Store").build();
 
@@ -163,7 +171,7 @@ class MerchantRuleMatchPreviewServiceTest {
         givenLinks(Map.of());
 
         // act
-        MerchantRuleMatchPreviewDto result = service.preview(USER_ID, request(null, 0, "kroger"));
+        MerchantRuleMatchPreviewDto result = service.preview(USER_ID, request(null, 0, KROGER_KEYWORD));
 
         // assert & verify
         assertThat(result.totalMatches()).isEqualTo(1);
@@ -194,7 +202,7 @@ class MerchantRuleMatchPreviewServiceTest {
         givenLinks(Map.of());
 
         // act
-        MerchantRuleMatchPreviewDto result = service.preview(USER_ID, request(null, 5, "kroger"));
+        MerchantRuleMatchPreviewDto result = service.preview(USER_ID, request(null, 5, KROGER_KEYWORD));
 
         // assert & verify
         assertThat(result.willAssignCount()).isZero();
@@ -216,7 +224,7 @@ class MerchantRuleMatchPreviewServiceTest {
         givenLinks(Map.of());
 
         // act
-        MerchantRuleMatchPreviewDto result = service.preview(USER_ID, request(null, 0, "kroger"));
+        MerchantRuleMatchPreviewDto result = service.preview(USER_ID, request(null, 0, KROGER_KEYWORD));
 
         // assert & verify
         assertThat(result.losesToOtherRuleCount()).isEqualTo(1);
@@ -336,7 +344,7 @@ class MerchantRuleMatchPreviewServiceTest {
         List<Transaction> candidates = new ArrayList<>();
         long id = 1;
         for (int i = 0; i < 20; i++) {
-            candidates.add(bare(id++, "KROGER " + i, i * 6));
+            candidates.add(bare(id++, KROGER_PREFIX + i, i * 6));
         }
         for (int i = 0; i < 60; i++) {
             candidates.add(bare(id++, "KROGER PRIME " + i, i * 2 + 1));
@@ -385,7 +393,7 @@ class MerchantRuleMatchPreviewServiceTest {
         List<Transaction> candidates = new ArrayList<>();
         long id = 1;
         for (int i = 0; i < 70; i++) {
-            candidates.add(bare(id++, "KROGER " + i, i));
+            candidates.add(bare(id++, KROGER_PREFIX + i, i));
         }
         for (int i = 0; i < 10; i++) {
             candidates.add(bare(id++, "KROGER PRIME " + i, 200 + i));
@@ -416,7 +424,7 @@ class MerchantRuleMatchPreviewServiceTest {
         // arrange
         List<Transaction> candidates = new ArrayList<>();
         for (long i = 1; i <= MerchantRuleMatchPreviewDto.MAX_WILL_ASSIGN_IDS + 25; i++) {
-            candidates.add(bare(i, "KROGER " + i, (int) (i % 300)));
+            candidates.add(bare(i, KROGER_PREFIX + i, (int) (i % 300)));
         }
         givenRules();
         givenCandidates(candidates);
@@ -463,7 +471,7 @@ class MerchantRuleMatchPreviewServiceTest {
                 tx(2L, "KROGER PRIME", AMOUNT, 2, null),
                 tx(3L, KROGER_STORE + FUEL_SUFFIX, "-5.00", 3, null),
                 tx(4L, KROGER_STORE + FUEL_SUFFIX, "60.00", 4, null),
-                tx(5L, "kroger fuel", "50.00", 5, null)));
+                tx(5L, FUEL_KEYWORD, "50.00", 5, null)));
         givenLinks(Map.of());
         MerchantRuleMatchPreviewRequest andRequest = new MerchantRuleMatchPreviewRequest(
                 null, List.of(KROGER, FUEL), MatchType.AND, 0, BigDecimal.TEN, new BigDecimal("50"), null);
@@ -583,10 +591,10 @@ class MerchantRuleMatchPreviewServiceTest {
     class Overlaps {
 
         private final Merchant kroger = Merchant.builder().id(TARGET_ID).name(KROGER_NAME).build();
-        private final Merchant fuel = Merchant.builder().id(21L).name("Kroger Fuel Center").build();
+        private final Merchant fuel = Merchant.builder().id(21L).name(FUEL_CENTER_NAME).build();
         private final Merchant pharmacy = Merchant.builder().id(31L).name("Kroger Pharmacy").build();
         private final Merchant grocer = Merchant.builder().id(41L).name("Grocer").build();
-        private final Merchant linkedMerchant = Merchant.builder().id(51L).name("Linked Store").build();
+        private final Merchant linkedMerchant = Merchant.builder().id(51L).name(LINKED_STORE_NAME).build();
 
         private MerchantRule ruleFor(long id, int priority, Merchant merchant, String... keywords) {
             return MerchantRule.builder().id(id).keywords(List.of(keywords)).matchType(MatchType.OR)
@@ -594,25 +602,25 @@ class MerchantRuleMatchPreviewServiceTest {
         }
 
         private MerchantRuleMatchPreviewRequest draft(int priority) {
-            return new MerchantRuleMatchPreviewRequest(null, List.of("kroger"), MatchType.OR, priority, null, null, TARGET_ID);
+            return new MerchantRuleMatchPreviewRequest(null, List.of(KROGER_KEYWORD), MatchType.OR, priority, null, null, TARGET_ID);
         }
 
         @Test
         @DisplayName("should group other-merchant wins by link, higher priority and longer keywords, biggest first")
         void shouldGroupOtherMerchantWins() {
             // arrange
-            MerchantRule fuelRule = ruleFor(20L, 0, fuel, "kroger fuel");
+            MerchantRule fuelRule = ruleFor(20L, 0, fuel, FUEL_KEYWORD);
             MerchantRule pharmacyRule = ruleFor(30L, 5, pharmacy, "kroger rx");
             givenRules(fuelRule, pharmacyRule);
             givenCandidates(List.of(
-                    bare(1L, "KROGER #1", 1),
-                    bare(2L, "KROGER FUEL #2", 2),
+                    bare(1L, KROGER_ONE, 1),
+                    bare(2L, KROGER_FUEL_TWO, 2),
                     bare(3L, "Kroger Fuel #2", 3),
                     bare(4L, "KROGER FUEL #3", 4),
                     bare(5L, "KROGER RX 77", 5),
-                    bare(6L, "KROGER LINKED", 6)));
+                    bare(6L, KROGER_LINKED, 6)));
             when(merchantService.requireOwnedMerchant(USER_ID, TARGET_ID)).thenReturn(kroger);
-            when(merchantService.findMatchingMerchants(eq(USER_ID), anyList())).thenReturn(Map.of("KROGER LINKED", linkedMerchant));
+            when(merchantService.findMatchingMerchants(eq(USER_ID), anyList())).thenReturn(Map.of(KROGER_LINKED, linkedMerchant));
 
             // act
             List<MerchantRuleOverlapDto> overlaps = service.preview(USER_ID, draft(0)).overlaps();
@@ -622,10 +630,10 @@ class MerchantRuleMatchPreviewServiceTest {
                             MerchantRuleOverlapDto::merchantName, MerchantRuleOverlapDto::descriptionCount,
                             MerchantRuleOverlapDto::transactionCount)
                     .containsExactly(
-                            tuple(MerchantRuleOverlapOutcome.OTHER_WINS, MerchantRuleOverlapReason.LONGER_KEYWORDS, "Kroger Fuel Center", 2, 3),
+                            tuple(MerchantRuleOverlapOutcome.OTHER_WINS, MerchantRuleOverlapReason.LONGER_KEYWORDS, FUEL_CENTER_NAME, 2, 3),
                             tuple(MerchantRuleOverlapOutcome.OTHER_WINS, MerchantRuleOverlapReason.HIGHER_PRIORITY, "Kroger Pharmacy", 1, 1),
-                            tuple(MerchantRuleOverlapOutcome.OTHER_WINS, MerchantRuleOverlapReason.LINK, "Linked Store", 1, 1));
-            assertThat(overlaps.get(0).descriptions()).containsExactly("KROGER FUEL #2", "KROGER FUEL #3");
+                            tuple(MerchantRuleOverlapOutcome.OTHER_WINS, MerchantRuleOverlapReason.LINK, LINKED_STORE_NAME, 1, 1));
+            assertThat(overlaps.get(0).descriptions()).containsExactly(KROGER_FUEL_TWO, "KROGER FUEL #3");
             assertThat(overlaps.get(0).rule().id()).isEqualTo(20L);
             assertThat(overlaps.get(2).rule()).isNull();
         }
@@ -634,8 +642,8 @@ class MerchantRuleMatchPreviewServiceTest {
         @DisplayName("should report this rule winning by priority, and losing a full tie to the lower id")
         void shouldReportThisRuleWinsAndLowerId() {
             // arrange
-            givenRules(ruleFor(40L, 0, grocer, "kroger"));
-            givenCandidates(List.of(bare(1L, "KROGER #1", 1)));
+            givenRules(ruleFor(40L, 0, grocer, KROGER_KEYWORD));
+            givenCandidates(List.of(bare(1L, KROGER_ONE, 1)));
             when(merchantService.requireOwnedMerchant(USER_ID, TARGET_ID)).thenReturn(kroger);
 
             // act
@@ -657,18 +665,18 @@ class MerchantRuleMatchPreviewServiceTest {
             Merchant[] others = {fuel, pharmacy, grocer};
             Random random = new Random(981);
             for (int i = 0; i < 30; i++) {
-                String keyword = random.nextBoolean() ? "kroger" : "kroger " + (char) ('a' + random.nextInt(3));
+                String keyword = random.nextBoolean() ? KROGER_KEYWORD : "kroger " + (char) ('a' + random.nextInt(3));
                 saved.add(ruleFor(100L + i, random.nextInt(3), others[i % 3], keyword));
             }
             givenRules(saved.toArray(MerchantRule[]::new));
             List<Transaction> candidates = new ArrayList<>();
             for (int i = 0; i < 20; i++) {
-                candidates.add(bare(i + 1L, "KROGER " + (char) ('a' + random.nextInt(4)) + " #" + i, i));
+                candidates.add(bare(i + 1L, KROGER_PREFIX + (char) ('a' + random.nextInt(4)) + " #" + i, i));
             }
             givenCandidates(candidates);
             when(merchantService.requireOwnedMerchant(USER_ID, TARGET_ID)).thenReturn(kroger);
             ImportMerchantResolver resolver = new ImportMerchantResolver(merchantService, merchantRuleRepository, new RuleMatcher());
-            MerchantRule draftRule = MerchantRule.builder().id(Long.MAX_VALUE).keywords(List.of("kroger"))
+            MerchantRule draftRule = MerchantRule.builder().id(Long.MAX_VALUE).keywords(List.of(KROGER_KEYWORD))
                     .matchType(MatchType.OR).priority(1).merchant(kroger).build();
             List<MerchantRule> ranked = RuleOrdering.rank(saved, draftRule, null);
 
@@ -694,14 +702,14 @@ class MerchantRuleMatchPreviewServiceTest {
         @DisplayName("should ignore links and rules that point at the target, and an edited draft's own saved copy")
         void shouldIgnoreTargetAndSavedCopy() {
             // arrange
-            MerchantRule savedCopy = ruleFor(EDITED_RULE_ID, 0, grocer, "kroger");
-            MerchantRule targetRule = ruleFor(70L, 9, kroger, "kroger");
+            MerchantRule savedCopy = ruleFor(EDITED_RULE_ID, 0, grocer, KROGER_KEYWORD);
+            MerchantRule targetRule = ruleFor(70L, 9, kroger, KROGER_KEYWORD);
             givenRules(savedCopy, targetRule);
-            givenCandidates(List.of(bare(1L, "KROGER #1", 1), bare(2L, "KROGER OWN LINK", 2)));
+            givenCandidates(List.of(bare(1L, KROGER_ONE, 1), bare(2L, "KROGER OWN LINK", 2)));
             when(merchantService.requireOwnedMerchant(USER_ID, TARGET_ID)).thenReturn(kroger);
             when(merchantService.findMatchingMerchants(eq(USER_ID), anyList())).thenReturn(Map.of("KROGER OWN LINK", kroger));
             MerchantRuleMatchPreviewRequest edited = new MerchantRuleMatchPreviewRequest(
-                    EDITED_RULE_ID, List.of("kroger"), MatchType.OR, 0, null, null, TARGET_ID);
+                    EDITED_RULE_ID, List.of(KROGER_KEYWORD), MatchType.OR, 0, null, null, TARGET_ID);
 
             // act
             MerchantRuleMatchPreviewDto result = service.preview(USER_ID, edited);
@@ -715,8 +723,8 @@ class MerchantRuleMatchPreviewServiceTest {
         @DisplayName("should report only the strongest rival when rules for two other merchants match")
         void shouldReportStrongestRival() {
             // arrange
-            givenRules(ruleFor(40L, 1, grocer, "kroger"), ruleFor(41L, 2, pharmacy, "kroger"));
-            givenCandidates(List.of(bare(1L, "KROGER #1", 1)));
+            givenRules(ruleFor(40L, 1, grocer, KROGER_KEYWORD), ruleFor(41L, 2, pharmacy, KROGER_KEYWORD));
+            givenCandidates(List.of(bare(1L, KROGER_ONE, 1)));
             when(merchantService.requireOwnedMerchant(USER_ID, TARGET_ID)).thenReturn(kroger);
 
             // act
@@ -731,16 +739,99 @@ class MerchantRuleMatchPreviewServiceTest {
         @DisplayName("should return no overlaps without a target merchant")
         void shouldBeEmptyWithoutTarget() {
             // arrange
-            givenRules(ruleFor(20L, 0, fuel, "kroger fuel"));
-            givenCandidates(List.of(bare(1L, "KROGER FUEL #2", 1)));
+            givenRules(ruleFor(20L, 0, fuel, FUEL_KEYWORD));
+            givenCandidates(List.of(bare(1L, KROGER_FUEL_TWO, 1)));
             givenLinks(Map.of());
 
             // act
-            MerchantRuleMatchPreviewDto result = service.preview(USER_ID, request(null, 0, "kroger"));
+            MerchantRuleMatchPreviewDto result = service.preview(USER_ID, request(null, 0, KROGER_KEYWORD));
 
             // assert & verify
             assertThat(result.overlaps()).isEmpty();
             verify(merchantService, never()).findMatchingMerchants(eq(USER_ID), anyList());
+        }
+    }
+
+    /**
+     * PF-985 losses: for a saved rule, the descriptions import would give to another merchant,
+     * by a link or a rule ranked ahead of it, without the descriptions the rule itself wins.
+     */
+    @Nested
+    @DisplayName("losses (PF-985)")
+    class Losses {
+
+        private final Merchant kroger = Merchant.builder().id(TARGET_ID).name(KROGER_NAME).build();
+        private final Merchant fuel = Merchant.builder().id(21L).name(FUEL_CENTER_NAME).build();
+        private final Merchant grocer = Merchant.builder().id(41L).name("Grocer").build();
+        private final Merchant linkedMerchant = Merchant.builder().id(51L).name(LINKED_STORE_NAME).build();
+
+        private MerchantRule ruleFor(long id, int priority, Merchant merchant, String... keywords) {
+            return MerchantRule.builder().id(id).keywords(List.of(keywords)).matchType(MatchType.OR)
+                    .priority(priority).merchant(merchant).build();
+        }
+
+        @Test
+        @DisplayName("should list where another merchant wins, by rule or link, and leave out what the rule wins")
+        void shouldListOnlyLosses() {
+            // arrange
+            MerchantRule own = ruleFor(EDITED_RULE_ID, 0, kroger, KROGER_KEYWORD);
+            MerchantRule fuelRule = ruleFor(20L, 0, fuel, FUEL_KEYWORD);
+            MerchantRule grocerRule = ruleFor(40L, 0, grocer, KROGER_KEYWORD);
+            givenCandidates(List.of(
+                    bare(1L, KROGER_ONE, 1),
+                    bare(2L, KROGER_FUEL_TWO, 2),
+                    bare(3L, KROGER_LINKED, 3)));
+            when(merchantService.findMatchingMerchants(eq(USER_ID), anyList())).thenReturn(Map.of(KROGER_LINKED, linkedMerchant));
+
+            // act
+            List<MerchantRuleOverlapDto> losses = service.losses(USER_ID, List.of(own, fuelRule, grocerRule), own);
+
+            // assert & verify
+            assertThat(losses).extracting(MerchantRuleOverlapDto::outcome, MerchantRuleOverlapDto::reason,
+                            MerchantRuleOverlapDto::merchantName, MerchantRuleOverlapDto::descriptionCount)
+                    .containsExactlyInAnyOrder(
+                            tuple(MerchantRuleOverlapOutcome.OTHER_WINS, MerchantRuleOverlapReason.LONGER_KEYWORDS, FUEL_CENTER_NAME, 1),
+                            tuple(MerchantRuleOverlapOutcome.OTHER_WINS, MerchantRuleOverlapReason.LINK, LINKED_STORE_NAME, 1));
+            verifyNoInteractions(merchantRuleRepository);
+        }
+
+        @Test
+        @DisplayName("should list up to 50 of a loss group's descriptions while counting all of them")
+        void shouldCapDescriptionsAtFifty() {
+            // arrange
+            MerchantRule own = ruleFor(EDITED_RULE_ID, 0, kroger, KROGER_KEYWORD);
+            MerchantRule fuelRule = ruleFor(20L, 0, fuel, FUEL_KEYWORD);
+            List<Transaction> candidates = new ArrayList<>();
+            for (int i = 0; i < 60; i++) {
+                candidates.add(bare(i + 1L, "KROGER FUEL #" + i, i));
+            }
+            givenCandidates(candidates);
+            when(merchantService.findMatchingMerchants(eq(USER_ID), anyList())).thenReturn(Map.of());
+
+            // act
+            List<MerchantRuleOverlapDto> losses = service.losses(USER_ID, List.of(own, fuelRule), own);
+
+            // assert & verify
+            assertThat(losses).hasSize(1);
+            assertThat(losses.get(0).descriptionCount()).isEqualTo(60);
+            assertThat(losses.get(0).descriptions()).hasSize(MerchantRuleOverlapDto.MAX_LOSS_DESCRIPTIONS);
+        }
+
+        @Test
+        @DisplayName("should return no losses, reading nothing, for a rule without a merchant or a keyword")
+        void shouldBeEmptyWithoutMerchantOrKeyword() {
+            // arrange
+            MerchantRule noMerchant = ruleFor(EDITED_RULE_ID, 0, null, KROGER_KEYWORD);
+            MerchantRule blank = ruleFor(9L, 0, kroger, " ");
+
+            // act
+            List<MerchantRuleOverlapDto> withoutMerchant = service.losses(USER_ID, List.of(noMerchant), noMerchant);
+            List<MerchantRuleOverlapDto> withoutKeyword = service.losses(USER_ID, List.of(blank), blank);
+
+            // assert & verify
+            assertThat(withoutMerchant).isEmpty();
+            assertThat(withoutKeyword).isEmpty();
+            verifyNoInteractions(transactionRepository, merchantService);
         }
     }
 }
