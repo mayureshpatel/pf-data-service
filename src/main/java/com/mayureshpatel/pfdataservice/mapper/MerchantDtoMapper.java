@@ -23,7 +23,10 @@ public final class MerchantDtoMapper {
                 merchant.getState(),
                 merchant.getPostalCode(),
                 merchant.getCountry(),
-                merchant.getLinkCount()
+                merchant.getLinkCount(),
+                merchant.getRuleCount(),
+                merchant.getTransactionCount(),
+                merchant.getSimilarNames()
         );
     }
 }

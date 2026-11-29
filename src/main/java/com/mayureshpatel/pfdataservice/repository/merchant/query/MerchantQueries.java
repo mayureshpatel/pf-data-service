@@ -26,37 +26,45 @@ public final class MerchantQueries {
             where user_id = :userId
             """;
 
+    /**
+     * The merchant list's rows (PF-320, PF-986) before paging: each of the user's merchants with
+     * how many description links, rules and live transactions point at it, and up to three of the
+     * user's other merchants whose names it shares as a whole-word prefix ("kroger" and "kroger
+     * fuel center"), or matches outright. The caller closes the subquery after appending
+     * {@link #LIST_SEARCH_CLAUSE} when searching, then filters on the computed columns, so the
+     * filter and the count see the same rows.
+     */
     // language=SQL
-    public static final String COUNT_BY_USER_ID = """
-            select count(*)
-            from merchants
-            where user_id = :userId
+    public static final String LIST_ROWS_OPEN = """
+            select * from (
+                select merchants.*,
+                       (select count(*) from merchant_description_links links
+                        where links.merchant_id = merchants.id) as link_count,
+                       (select count(*) from merchant_rules rules
+                        where rules.merchant_id = merchants.id) as rule_count,
+                       (select count(*) from transactions t
+                        where t.merchant_id = merchants.id and t.deleted_at is null) as transaction_count,
+                       array(select other.name
+                             from merchants other
+                             where other.user_id = merchants.user_id
+                               and other.id <> merchants.id
+                               and (lower(btrim(other.name)) = lower(btrim(merchants.name))
+                                    or starts_with(lower(btrim(other.name)), lower(btrim(merchants.name)) || ' ')
+                                    or starts_with(lower(btrim(merchants.name)), lower(btrim(other.name)) || ' '))
+                             order by lower(other.name)
+                             limit 3) as similar_names
+                from merchants
+                where user_id = :userId
             """;
 
+    /** Narrows {@link #LIST_ROWS_OPEN} to a case-insensitive name or city substring. */
     // language=SQL
-    public static final String COUNT_BY_USER_ID_AND_SEARCH = """
-            select count(*)
-            from merchants
-            where user_id = :userId
-              and (name ilike :search or city ilike :search)
+    public static final String LIST_SEARCH_CLAUSE = """
+                  and (name ilike :search or city ilike :search)
             """;
 
-    // language=SQL
-    public static final String FIND_PAGE_BY_USER_ID = """
-            select merchants.*,
-                   (select count(*) from merchant_description_links links where links.merchant_id = merchants.id) as link_count
-            from merchants
-            where user_id = :userId
-            """;
-
-    // language=SQL
-    public static final String FIND_PAGE_BY_USER_ID_AND_SEARCH = """
-            select merchants.*,
-                   (select count(*) from merchant_description_links links where links.merchant_id = merchants.id) as link_count
-            from merchants
-            where user_id = :userId
-              and (name ilike :search or city ilike :search)
-            """;
+    /** Closes {@link #LIST_ROWS_OPEN}; a filter condition on the computed columns follows. */
+    public static final String LIST_ROWS_CLOSE = ") listed where ";
 
     // language=SQL
     public static final String FIND_BY_IDS_AND_USER_ID = """
