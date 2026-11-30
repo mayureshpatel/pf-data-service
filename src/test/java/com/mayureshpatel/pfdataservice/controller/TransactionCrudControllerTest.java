@@ -390,7 +390,7 @@ class TransactionCrudControllerTest extends BaseControllerTest {
             // arrange
             Page<TransactionDescriptionDto> page = new PageImpl<>(
                     List.of(new TransactionDescriptionDto("Costco", 3L, 7L, "Costco Wholesale")), PageRequest.of(1, 5), 6);
-            when(transactionService.getDescriptions(eq(USER_ID), eq("cos"), eq(true), any(Pageable.class))).thenReturn(page);
+            when(transactionDescriptionService.getDescriptions(eq(USER_ID), eq("cos"), eq(true), any(Pageable.class))).thenReturn(page);
 
             // act & assert & verify
             mockMvc.perform(get(BASE_URL + "/descriptions")
@@ -401,19 +401,19 @@ class TransactionCrudControllerTest extends BaseControllerTest {
                     .andExpect(jsonPath("$.content[0].transactionCount").value(3))
                     .andExpect(jsonPath("$.content[0].merchantId").value(7))
                     .andExpect(jsonPath("$.content[0].merchantName").value("Costco Wholesale"));
-            verify(transactionService).getDescriptions(eq(USER_ID), eq("cos"), eq(true), argThat((Pageable p) -> p.getPageNumber() == 1 && p.getPageSize() == 5));
+            verify(transactionDescriptionService).getDescriptions(eq(USER_ID), eq("cos"), eq(true), argThat((Pageable p) -> p.getPageNumber() == 1 && p.getPageSize() == 5));
         }
 
         @Test
         @DisplayName("GET /descriptions should default unlinkedOnly to false")
         void getDescriptions_shouldDefaultUnlinkedOnly() throws Exception {
             // arrange
-            when(transactionService.getDescriptions(eq(USER_ID), isNull(), eq(false), any(Pageable.class)))
+            when(transactionDescriptionService.getDescriptions(eq(USER_ID), isNull(), eq(false), any(Pageable.class)))
                     .thenReturn(new PageImpl<>(List.of()));
 
             // act & assert & verify
             mockMvc.perform(get(BASE_URL + "/descriptions")).andExpect(status().isOk());
-            verify(transactionService).getDescriptions(eq(USER_ID), isNull(), eq(false), any(Pageable.class));
+            verify(transactionDescriptionService).getDescriptions(eq(USER_ID), isNull(), eq(false), any(Pageable.class));
         }
 
         @Test
@@ -440,7 +440,7 @@ class TransactionCrudControllerTest extends BaseControllerTest {
                     List.of(new DescriptionGroupDto("kroger", "KROGER", 1, 105L, List.of(variant), List.of("kroger fuel ctr"))),
                     new PagedModel.PageMetadata(5, 1, 6, 2),
                     661L);
-            when(transactionService.getDescriptionGroups(eq(USER_ID), eq("kroger -fuel"), eq(false), any(Pageable.class))).thenReturn(page);
+            when(transactionDescriptionService.getDescriptionGroups(eq(USER_ID), eq("kroger -fuel"), eq(false), any(Pageable.class))).thenReturn(page);
 
             // act & assert & verify
             mockMvc.perform(get(BASE_URL + "/description-groups")
@@ -456,7 +456,7 @@ class TransactionCrudControllerTest extends BaseControllerTest {
                     .andExpect(jsonPath("$.page.totalElements").value(6))
                     .andExpect(jsonPath("$.page.number").value(1))
                     .andExpect(jsonPath("$.unlinkedDescriptionCount").value(661));
-            verify(transactionService).getDescriptionGroups(eq(USER_ID), eq("kroger -fuel"), eq(false),
+            verify(transactionDescriptionService).getDescriptionGroups(eq(USER_ID), eq("kroger -fuel"), eq(false),
                     argThat((Pageable p) -> p.getPageNumber() == 1 && p.getPageSize() == 5));
         }
 
@@ -464,12 +464,12 @@ class TransactionCrudControllerTest extends BaseControllerTest {
         @DisplayName("GET /description-groups should default unlinkedOnly to true")
         void getDescriptionGroups_shouldDefaultUnlinkedOnly() throws Exception {
             // arrange
-            when(transactionService.getDescriptionGroups(eq(USER_ID), isNull(), eq(true), any(Pageable.class)))
+            when(transactionDescriptionService.getDescriptionGroups(eq(USER_ID), isNull(), eq(true), any(Pageable.class)))
                     .thenReturn(new DescriptionGroupPageDto(List.of(), new PagedModel.PageMetadata(20, 0, 0, 0), 0L));
 
             // act & assert & verify
             mockMvc.perform(get(BASE_URL + "/description-groups")).andExpect(status().isOk());
-            verify(transactionService).getDescriptionGroups(eq(USER_ID), isNull(), eq(true), any(Pageable.class));
+            verify(transactionDescriptionService).getDescriptionGroups(eq(USER_ID), isNull(), eq(true), any(Pageable.class));
         }
 
         @Test

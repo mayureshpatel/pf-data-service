@@ -53,6 +53,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WithCustomMockUser()
 class MerchantControllerTest extends BaseControllerTest {
 
+    private static final String KROGER_INC = "KROGER, INC";
     private static final Long MERCHANT_ID = 101L;
     private static final Long LINK_ID = 201L;
     private static final String BASE_URL = "/api/v1/merchants";
@@ -146,18 +147,18 @@ class MerchantControllerTest extends BaseControllerTest {
         void suggestMerchants_shouldReturnSuggestions() throws Exception {
             // arrange
             MerchantDto kroger = new MerchantDto(MERCHANT_ID, USER_ID, "Kroger", null, null, null, null, 0, 0, 0, List.of());
-            when(merchantService.suggestMerchants(USER_ID, List.of("KROGER, INC"), 5))
-                    .thenReturn(List.of(new MerchantSuggestionDto("KROGER, INC", List.of(kroger))));
+            when(merchantService.suggestMerchants(USER_ID, List.of(KROGER_INC), 5))
+                    .thenReturn(List.of(new MerchantSuggestionDto(KROGER_INC, List.of(kroger))));
 
             // act & assert & verify
             mockMvc.perform(post(URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(new MerchantSuggestionRequest(List.of("KROGER, INC"), null))))
+                            .content(objectMapper.writeValueAsString(new MerchantSuggestionRequest(List.of(KROGER_INC), null))))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$[0].name").value("KROGER, INC"))
+                    .andExpect(jsonPath("$[0].name").value(KROGER_INC))
                     .andExpect(jsonPath("$[0].merchants[0].id").value(MERCHANT_ID));
-            verify(merchantService).suggestMerchants(USER_ID, List.of("KROGER, INC"), 5);
+            verify(merchantService).suggestMerchants(USER_ID, List.of(KROGER_INC), 5);
         }
 
         @Test
@@ -202,6 +203,7 @@ class MerchantControllerTest extends BaseControllerTest {
         }
     }
 
+    /** POST /merchants: creating a merchant from its request body. */
     @Nested
     @DisplayName("createMerchant")
     class CreateMerchantTests {

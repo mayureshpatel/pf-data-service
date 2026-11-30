@@ -72,6 +72,8 @@ public abstract class BaseControllerTest {
     @MockitoBean
     protected TransactionService transactionService;
     @MockitoBean
+    protected TransactionDescriptionService transactionDescriptionService;
+    @MockitoBean
     protected TransactionRuleCoverageService transactionRuleCoverageService;
     @MockitoBean
     protected RuleApplicationUndoService ruleApplicationUndoService;

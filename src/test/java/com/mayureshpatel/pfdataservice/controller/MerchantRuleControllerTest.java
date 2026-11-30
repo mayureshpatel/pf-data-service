@@ -53,6 +53,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WithCustomMockUser(id = BaseControllerTest.USER_ID)
 class MerchantRuleControllerTest extends BaseControllerTest {
 
+    private static final String PARAM_MERCHANT_ID = "merchantId";
     private static final String BASE_URL = "/api/v1/merchant-rules";
     private static final String ITEM_URL = BASE_URL + "/{id}";
     private static final Long RULE_ID = 1L;
@@ -82,7 +83,7 @@ class MerchantRuleControllerTest extends BaseControllerTest {
             when(merchantRuleService.getRulesForMerchant(USER_ID, MERCHANT_ID)).thenReturn(List.of(ruleDto));
 
             // act & assert & verify
-            mockMvc.perform(get(BASE_URL).param("merchantId", MERCHANT_ID.toString()))
+            mockMvc.perform(get(BASE_URL).param(PARAM_MERCHANT_ID, MERCHANT_ID.toString()))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$", hasSize(1)))
                     .andExpect(jsonPath("$[0].matchedDescriptionCount").value(3))
@@ -99,7 +100,7 @@ class MerchantRuleControllerTest extends BaseControllerTest {
                     .thenThrow(new ResourceNotFoundException("Merchant not found"));
 
             // act & assert & verify
-            mockMvc.perform(get(BASE_URL).param("merchantId", MERCHANT_ID.toString()))
+            mockMvc.perform(get(BASE_URL).param(PARAM_MERCHANT_ID, MERCHANT_ID.toString()))
                     .andExpect(status().isNotFound());
         }
     }
@@ -187,7 +188,7 @@ class MerchantRuleControllerTest extends BaseControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.validationErrors[*].field", containsInAnyOrder("keywords", "merchantId")));
+                    .andExpect(jsonPath("$.validationErrors[*].field", containsInAnyOrder("keywords", PARAM_MERCHANT_ID)));
 
             verifyNoInteractions(merchantRuleService);
         }
@@ -290,7 +291,7 @@ class MerchantRuleControllerTest extends BaseControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.validationErrors[*].field", containsInAnyOrder("id", "merchantId", "keywords")));
+                    .andExpect(jsonPath("$.validationErrors[*].field", containsInAnyOrder("id", PARAM_MERCHANT_ID, "keywords")));
         }
 
         @Test
