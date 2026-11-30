@@ -20,8 +20,3 @@
 - [ ] Contract: if a DTO or endpoint changed, the pf-ui API types are regenerated (companion PR linked above)
 - [ ] Architecture docs: if a controller, service, repository or migration was added, removed or significantly changed, `docs/technical/` is updated
 - [ ] Static analysis: Checkstyle (runs in every build) and `./mvnw pmd:check` pass
-
-## Policy
-- [ ] No comments in code (only tool directives are allowed)
-- [ ] No co-author trailers in any commit
-- [ ] No mention of AI tools or models in commits, the title or this description
