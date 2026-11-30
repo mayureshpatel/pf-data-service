@@ -19,6 +19,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -26,10 +28,12 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
@@ -134,6 +138,52 @@ class BudgetServiceTest {
 
             assertEquals(1, result);
             verify(budgetRepository).insert(any(BudgetCreateRequest.class));
+        }
+
+        @Test
+        @DisplayName("should report a concurrent duplicate on the live budget index with the pre-check message (PF-1009)")
+        void shouldTranslateLiveIndexDuplicate() {
+            when(userRepository.findById(USER_ID)).thenReturn(Optional.of(User.builder().id(USER_ID).build()));
+            when(categoryRepository.findById(CATEGORY_ID)).thenReturn(Optional.of(Category.builder().id(CATEGORY_ID).userId(USER_ID).build()));
+            DuplicateKeyException duplicate = new DuplicateKeyException("PreparedStatementCallback; duplicate key",
+                    new SQLException("ERROR: duplicate key value violates unique constraint \"uq_budgets_user_category_month_year_live\"", "23505"));
+            when(budgetRepository.insert(any(BudgetCreateRequest.class))).thenThrow(duplicate);
+
+            BudgetCreateRequest request = BudgetCreateRequest.builder().categoryId(CATEGORY_ID).month(3).year(2026).amount(BigDecimal.TEN).build();
+
+            IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class, () -> budgetService.create(USER_ID, request));
+            assertEquals("A budget already exists for this category in the specified month and year.", thrown.getMessage());
+            assertSame(duplicate, thrown.getCause());
+        }
+
+        @Test
+        @DisplayName("should leave a duplicate on any other constraint untranslated (PF-1009)")
+        void shouldNotTranslateOtherDuplicate() {
+            when(userRepository.findById(USER_ID)).thenReturn(Optional.of(User.builder().id(USER_ID).build()));
+            when(categoryRepository.findById(CATEGORY_ID)).thenReturn(Optional.of(Category.builder().id(CATEGORY_ID).userId(USER_ID).build()));
+            DuplicateKeyException duplicate = new DuplicateKeyException("PreparedStatementCallback; duplicate key",
+                    new SQLException("ERROR: duplicate key value violates unique constraint \"budgets_pkey\"", "23505"));
+            when(budgetRepository.insert(any(BudgetCreateRequest.class))).thenThrow(duplicate);
+
+            BudgetCreateRequest request = BudgetCreateRequest.builder().categoryId(CATEGORY_ID).month(3).year(2026).amount(BigDecimal.TEN).build();
+
+            DuplicateKeyException thrown = assertThrows(DuplicateKeyException.class, () -> budgetService.create(USER_ID, request));
+            assertSame(duplicate, thrown);
+        }
+
+        @Test
+        @DisplayName("should leave other integrity errors untranslated (PF-1009)")
+        void shouldNotTranslateOtherIntegrityViolation() {
+            when(userRepository.findById(USER_ID)).thenReturn(Optional.of(User.builder().id(USER_ID).build()));
+            when(categoryRepository.findById(CATEGORY_ID)).thenReturn(Optional.of(Category.builder().id(CATEGORY_ID).userId(USER_ID).build()));
+            DataIntegrityViolationException violation = new DataIntegrityViolationException("PreparedStatementCallback; check violation",
+                    new SQLException("ERROR: new row for relation \"budgets\" violates check constraint \"budgets_month_check\"", "23514"));
+            when(budgetRepository.insert(any(BudgetCreateRequest.class))).thenThrow(violation);
+
+            BudgetCreateRequest request = BudgetCreateRequest.builder().categoryId(CATEGORY_ID).month(3).year(2026).amount(BigDecimal.TEN).build();
+
+            DataIntegrityViolationException thrown = assertThrows(DataIntegrityViolationException.class, () -> budgetService.create(USER_ID, request));
+            assertSame(violation, thrown);
         }
 
         @Test
