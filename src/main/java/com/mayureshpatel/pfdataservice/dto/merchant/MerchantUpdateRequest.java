@@ -8,7 +8,6 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.ToString;
 
-/** The request payload for updating an existing {@code Merchant}'s identity, identified by {@code id}. */
 @Getter
 @Builder(toBuilder = true)
 @ToString
@@ -34,9 +33,6 @@ public class MerchantUpdateRequest {
     @Size(max = 60, message = "Country must be less than 60 characters.")
     private final String country;
 
-    /**
-     * Default constructor.
-     */
     public MerchantUpdateRequest() {
         this.id = null;
         this.name = null;
@@ -46,16 +42,6 @@ public class MerchantUpdateRequest {
         this.country = null;
     }
 
-    /**
-     * All-args constructor.
-     *
-     * @param id         the merchant id
-     * @param name       the merchant's deliberately-chosen name
-     * @param city       the merchant's city, optional
-     * @param state      the merchant's state/province, optional
-     * @param postalCode the merchant's postal code, optional
-     * @param country    the merchant's country, optional
-     */
     public MerchantUpdateRequest(Long id, String name, String city, String state, String postalCode, String country) {
         this.id = id;
         this.name = name;

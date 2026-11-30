@@ -39,17 +39,14 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
         @Test
         @DisplayName("should filter by type and user")
         void shouldFilterByType() {
-            // arrange
             TransactionSpecification.TransactionFilter filter = new TransactionSpecification.TransactionFilter(
                     null, TransactionType.INCOME, null, null, null, null, null, null, null
             );
 
-            // act
             Page<Transaction> result = transactionRepository.findAll(
                     TransactionSpecification.withFilter(USER_ID, filter), PageRequest.of(0, 10)
             );
 
-            // assert & verify
             assertFalse(result.isEmpty());
             assertTrue(result.getContent().stream().allMatch(t -> t.getType() == TransactionType.INCOME));
         }
@@ -57,17 +54,14 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
         @Test
         @DisplayName("should filter by amount range")
         void shouldFilterByAmount() {
-            // arrange
             TransactionSpecification.TransactionFilter filter = new TransactionSpecification.TransactionFilter(
                     null, null, null, null, null, new BigDecimal("1000.00"), new BigDecimal("2000.00"), null, null
             );
 
-            // act
             Page<Transaction> result = transactionRepository.findAll(
                     TransactionSpecification.withFilter(USER_ID, filter), PageRequest.of(0, 10)
             );
 
-            // assert & verify
             assertFalse(result.isEmpty());
             assertTrue(result.getContent().stream().allMatch(t -> 
                 t.getAmount().compareTo(new BigDecimal("1000.00")) >= 0 && 
@@ -82,29 +76,22 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
         @Test
         @DisplayName("should calculate sum for date range and type")
         void shouldCalculateSum() {
-            // arrange
             OffsetDateTime start = LocalDate.of(2026, 3, 1).atStartOfDay().atOffset(ZoneOffset.UTC);
             OffsetDateTime end = LocalDate.of(2026, 3, 31).atTime(23, 59, 59).atOffset(ZoneOffset.UTC);
 
-            // act
             BigDecimal sum = transactionRepository.getSumByDateRange(USER_ID, start, end, TransactionType.INCOME);
 
-            // assert & verify
-            // Based on baseline: 1002 is 500.00 INCOME
             assertEquals(0, new BigDecimal("500.00").compareTo(sum));
         }
 
         @Test
         @DisplayName("should find category totals")
         void shouldFindCategoryTotals() {
-            // arrange
             OffsetDateTime start = LocalDate.of(2026, 3, 1).atStartOfDay().atOffset(ZoneOffset.UTC);
             OffsetDateTime end = LocalDate.of(2026, 3, 31).atTime(23, 59, 59).atOffset(ZoneOffset.UTC);
 
-            // act
             List<CategoryBreakdownDto> result = transactionRepository.findCategoryTotals(USER_ID, start, end);
 
-            // assert & verify
             assertFalse(result.isEmpty());
             assertTrue(result.stream().anyMatch(b -> b.category().name().equals("Dining Out")));
         }
@@ -112,12 +99,9 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
         @Test
         @DisplayName("should find monthly sums for cash flow trend")
         void shouldFindMonthlySums() {
-            // act
             List<Object[]> result = transactionRepository.findMonthlySums(USER_ID, LocalDate.of(2025, 9, 1));
 
-            // assert & verify
             assertFalse(result.isEmpty());
-            // result is [year, month, type, sum]
             Object[] first = result.get(0);
             assertEquals(4, first.length);
         }
@@ -129,10 +113,8 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
         @Test
         @DisplayName("should get count by category")
         void shouldGetCountByCategory() {
-            // act
             List<CategoryTransactionsDto> result = transactionRepository.getCountByCategory(USER_ID);
 
-            // assert & verify
             assertFalse(result.isEmpty());
             assertTrue(result.stream().anyMatch(c -> c.category().name().equals("Rent")));
         }
@@ -140,15 +122,12 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
         @Test
         @DisplayName("should check if transaction exists by specific fields")
         void shouldCheckExistence() {
-            // arrange
             OffsetDateTime date = OffsetDateTime.parse("2026-03-01T10:00:00Z");
             
-            // act
             boolean exists = transactionRepository.existsByAccountIdAndDateAndAmountAndDescriptionAndType(
                     1L, date, new BigDecimal("25.50"), "Morning Coffee", TransactionType.EXPENSE
             );
 
-            // assert & verify
             assertTrue(exists);
         }
     }

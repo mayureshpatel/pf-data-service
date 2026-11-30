@@ -17,11 +17,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-/**
- * JDBC-backed persistence for {@link MerchantRule} (PF-904). A rule's keyword set lives in a
- * separate {@code merchant_rule_keywords} table and is assembled onto the rule in Java rather
- * than joined in SQL, exactly as {@code CategoryRuleRepository} does for category rules.
- */
 @Repository
 @RequiredArgsConstructor
 public class MerchantRuleRepository implements JdbcRepository<MerchantRule, Long> {
@@ -40,11 +35,6 @@ public class MerchantRuleRepository implements JdbcRepository<MerchantRule, Long
                 .map(rule -> rule.toBuilder().keywords(findKeywordsByRuleId(id)).build());
     }
 
-    /**
-     * @param userId the owning user's id
-     * @return every merchant rule the user has, each with its keyword set attached, in priority
-     *         order (priority desc, summed keyword length desc, id asc)
-     */
     public List<MerchantRule> findByUserId(Long userId) {
         List<MerchantRule> rules = this.jdbcClient.sql(MerchantRuleQueries.FIND_ALL_BY_USER_ID)
                 .param(SqlParams.USER_ID, userId)
@@ -78,12 +68,6 @@ public class MerchantRuleRepository implements JdbcRepository<MerchantRule, Long
                         Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
     }
 
-    /**
-     * Inserts the rule row, then its keyword set as separate {@code merchant_rule_keywords} rows.
-     *
-     * @param merchantRule the rule to create, with its keywords already populated
-     * @return the generated rule id
-     */
     public Long insertAndReturnId(MerchantRule merchantRule) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         this.jdbcClient.sql(MerchantRuleQueries.INSERT)
@@ -112,8 +96,6 @@ public class MerchantRuleRepository implements JdbcRepository<MerchantRule, Long
                 .param(SqlParams.USER_ID, merchantRule.getUser().getId())
                 .update();
 
-        // only replace keywords if the parent row actually belonged to this user, so a rejected
-        // update can never wipe another user's keywords
         if (rows > 0) {
             replaceKeywords(merchantRule.getId(), merchantRule.getKeywords());
         }

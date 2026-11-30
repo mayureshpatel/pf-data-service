@@ -11,25 +11,20 @@ import java.lang.reflect.Constructor;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Verifies {@code CategoryDtoMapper}'s static {@code toDto} mapping (in {@link ToDtoMappingTests}), plus confirms the private constructor of this static-utility-only class is instantiable via reflection, solely to satisfy coverage tooling. */
 @DisplayName("CategoryDtoMapper Unit Tests")
 class CategoryDtoMapperTest {
 
     @Test
     @DisplayName("Private constructor should be accessible for coverage")
     void testPrivateConstructor() throws Exception {
-        // arrange
         Constructor<CategoryDtoMapper> constructor = CategoryDtoMapper.class.getDeclaredConstructor();
         constructor.setAccessible(true);
 
-        // act
         CategoryDtoMapper instance = constructor.newInstance();
 
-        // assert & verify
         assertNotNull(instance);
     }
 
-    /** {@code toDto} returns null for a null source, maps every field (including resolving the string {@code type} to its {@link CategoryType} enum) when fully populated, nests the parent category when {@code parentId} is set, and leaves every optional field null without throwing when the source leaves them null. */
     @Nested
     @DisplayName("Method: toDto")
     class ToDtoMappingTests {
@@ -37,17 +32,14 @@ class CategoryDtoMapperTest {
         @Test
         @DisplayName("should return null when source is null")
         void toDto_shouldReturnNullWhenSourceIsNull() {
-            // act
             CategoryDto result = CategoryDtoMapper.toDto(null);
 
-            // assert & verify
             assertNull(result);
         }
 
         @Test
         @DisplayName("should map all fields when source is fully populated")
         void toDto_shouldMapAllFields() {
-            // arrange
             Category category = Category.builder()
                     .id(1L)
                     .userId(100L)
@@ -58,10 +50,8 @@ class CategoryDtoMapperTest {
                     .color("#FF0000")
                     .build();
 
-            // act
             CategoryDto dto = CategoryDtoMapper.toDto(category);
 
-            // assert & verify
             assertNotNull(dto);
             assertEquals(category.getId(), dto.id());
             assertEquals(category.getUserId(), dto.userId());
@@ -75,7 +65,6 @@ class CategoryDtoMapperTest {
         @Test
         @DisplayName("should map parent ID when parentId is present")
         void toDto_shouldMapParentId() {
-            // arrange
             Category parentCategory = Category.builder()
                     .id(1L)
                     .userId(100L)
@@ -91,10 +80,8 @@ class CategoryDtoMapperTest {
                     .type("EXPENSE")
                     .build();
 
-            // act
             CategoryDto dto = CategoryDtoMapper.toDto(category);
 
-            // assert & verify
             assertNotNull(dto);
             assertNotNull(dto.parent());
             assertEquals(1L, dto.parent().id());
@@ -103,7 +90,6 @@ class CategoryDtoMapperTest {
         @Test
         @DisplayName("should handle null optional fields")
         void toDto_shouldHandleNullOptionals() {
-            // arrange
             Category category = Category.builder()
                     .id(1L)
                     .name("Minimal")
@@ -114,10 +100,8 @@ class CategoryDtoMapperTest {
                     .parentId(null)
                     .build();
 
-            // act
             CategoryDto dto = CategoryDtoMapper.toDto(category);
 
-            // assert & verify
             assertNotNull(dto);
             assertNull(dto.type());
             assertNull(dto.userId());

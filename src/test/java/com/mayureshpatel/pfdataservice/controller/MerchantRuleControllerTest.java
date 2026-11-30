@@ -48,7 +48,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Unit tests for {@link MerchantRuleController}: list, create, update and delete, validation failures, ownership guards, 404 for a foreign merchant and the 403 for anonymous callers. */
 @DisplayName("MerchantRuleController Unit Tests")
 @WithCustomMockUser(id = BaseControllerTest.USER_ID)
 class MerchantRuleControllerTest extends BaseControllerTest {
@@ -69,7 +68,6 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         return MerchantRuleUpdateRequest.builder().id(RULE_ID).merchantId(MERCHANT_ID).keywords(List.of(KEYWORD));
     }
 
-    /** {@code GET /api/v1/merchant-rules?merchantId=} (PF-981) returns one merchant's rules with match counts. */
     @Nested
     @DisplayName("getRules by merchant")
     class GetRulesByMerchantTests {
@@ -77,12 +75,10 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("GET with merchantId should return that merchant's rules with counts")
         void shouldReturnMerchantRules() throws Exception {
-            // arrange
             MerchantRuleDto ruleDto = MerchantRuleDto.builder().id(RULE_ID).keywords(List.of(KEYWORD))
                     .matchedDescriptionCount(3).matchedTransactionCount(12).build();
             when(merchantRuleService.getRulesForMerchant(USER_ID, MERCHANT_ID)).thenReturn(List.of(ruleDto));
 
-            // act & assert & verify
             mockMvc.perform(get(BASE_URL).param(PARAM_MERCHANT_ID, MERCHANT_ID.toString()))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$", hasSize(1)))
@@ -95,17 +91,14 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("GET with another user's merchantId should return 404")
         void shouldReturnNotFound() throws Exception {
-            // arrange
             when(merchantRuleService.getRulesForMerchant(USER_ID, MERCHANT_ID))
                     .thenThrow(new ResourceNotFoundException("Merchant not found"));
 
-            // act & assert & verify
             mockMvc.perform(get(BASE_URL).param(PARAM_MERCHANT_ID, MERCHANT_ID.toString()))
                     .andExpect(status().isNotFound());
         }
     }
 
-    /** {@code GET /api/v1/merchant-rules} returns the user's rules, or an empty list when there are none. */
     @Nested
     @DisplayName("getRules")
     class GetRulesTests {
@@ -113,13 +106,11 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("GET should return list of rules for authenticated user")
         void getRules_shouldReturnList() throws Exception {
-            // arrange
             MerchantDto merchant = MerchantDto.builder().id(MERCHANT_ID).name(MERCHANT_NAME).build();
             MerchantRuleDto ruleDto = MerchantRuleDto.builder()
                     .id(RULE_ID).keywords(List.of(KEYWORD)).priority(1).merchant(merchant).build();
             when(merchantRuleService.getRules(USER_ID)).thenReturn(List.of(ruleDto));
 
-            // act & assert & verify
             mockMvc.perform(get(BASE_URL))
                     .andExpect(status().isOk())
                     .andExpect(content().contentType(MediaType.APPLICATION_JSON))
@@ -134,10 +125,8 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("GET should return empty list when no rules exist")
         void getRules_shouldReturnEmptyList() throws Exception {
-            // arrange
             when(merchantRuleService.getRules(USER_ID)).thenReturn(Collections.emptyList());
 
-            // act & assert & verify
             mockMvc.perform(get(BASE_URL))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$", hasSize(0)));
@@ -147,14 +136,12 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @WithAnonymousUser
         @DisplayName("GET should reject an unauthenticated caller")
         void getRules_requiresAuthentication() throws Exception {
-            // act & assert & verify -- no custom authentication entry point, so spring security answers 403
             mockMvc.perform(get(BASE_URL)).andExpect(status().isForbidden());
 
             verifyNoInteractions(merchantRuleService);
         }
     }
 
-    /** {@code POST /api/v1/merchant-rules} creates the rule and returns its id, 400 on validation failures, 404 for a foreign merchant and 403 when anonymous. */
     @Nested
     @DisplayName("createRule")
     class CreateRuleTests {
@@ -162,10 +149,8 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST should create a new rule and return the generated id")
         void createRule_shouldReturnGeneratedId() throws Exception {
-            // arrange
             when(merchantRuleService.createRule(eq(USER_ID), any(MerchantRuleCreateRequest.class))).thenReturn(42L);
 
-            // act & assert & verify
             mockMvc.perform(post(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -179,10 +164,8 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST should return 400 naming every violated field when validation fails")
         void createRule_shouldReturn400OnInvalidInput() throws Exception {
-            // arrange -- missing keywords and merchantId
             MerchantRuleCreateRequest request = MerchantRuleCreateRequest.builder().priority(5).build();
 
-            // act & assert & verify
             mockMvc.perform(post(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -196,10 +179,8 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST should return 400 when there are more than 20 keywords")
         void createRule_moreThan20Keywords_returns400() throws Exception {
-            // arrange
             List<String> keywords = IntStream.rangeClosed(1, 21).mapToObj(i -> "KW" + i).toList();
 
-            // act & assert & verify
             mockMvc.perform(post(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -212,11 +193,9 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST should return 400 when the minimum amount exceeds the maximum")
         void createRule_inconsistentAmountRange_returns400() throws Exception {
-            // arrange
             MerchantRuleCreateRequest request = validCreate()
                     .minAmount(new BigDecimal("50.00")).maxAmount(new BigDecimal("10.00")).build();
 
-            // act & assert & verify
             mockMvc.perform(post(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -230,11 +209,9 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST should return 404 when the merchant is not the caller's")
         void createRule_foreignMerchant_returns404() throws Exception {
-            // arrange
             when(merchantRuleService.createRule(eq(USER_ID), any(MerchantRuleCreateRequest.class)))
                     .thenThrow(new ResourceNotFoundException("Merchant not found."));
 
-            // act & assert & verify
             mockMvc.perform(post(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -246,7 +223,6 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @WithAnonymousUser
         @DisplayName("POST should reject an unauthenticated caller")
         void createRule_requiresAuthentication() throws Exception {
-            // act & assert & verify
             mockMvc.perform(post(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -257,7 +233,6 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code PUT /api/v1/merchant-rules} updates the rule and returns the affected-row count, 400 on validation failures, 403 for a rule that is not the caller's and 403 when anonymous. */
     @Nested
     @DisplayName("updateRule")
     class UpdateRuleTests {
@@ -265,10 +240,8 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("PUT should update an existing rule and return rows affected")
         void updateRule_shouldReturnRowsAffected() throws Exception {
-            // arrange
             when(merchantRuleService.updateRule(eq(USER_ID), any(MerchantRuleUpdateRequest.class))).thenReturn(1);
 
-            // act & assert & verify
             mockMvc.perform(put(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -282,10 +255,8 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("PUT should return 400 naming every violated field when validation fails")
         void updateRule_shouldReturn400OnInvalidInput() throws Exception {
-            // arrange -- missing id, merchantId and keywords
             MerchantRuleUpdateRequest request = MerchantRuleUpdateRequest.builder().priority(10).build();
 
-            // act & assert & verify
             mockMvc.perform(put(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -297,10 +268,8 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("PUT should return 403 when the caller does not own the rule")
         void updateRule_notOwner_returns403() throws Exception {
-            // arrange
             when(securityService.isMerchantRuleOwner(eq(RULE_ID), any())).thenReturn(false);
 
-            // act & assert & verify
             mockMvc.perform(put(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -313,11 +282,9 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("PUT should return 404 when the merchant is not the caller's")
         void updateRule_foreignMerchant_returns404() throws Exception {
-            // arrange
             when(merchantRuleService.updateRule(eq(USER_ID), any(MerchantRuleUpdateRequest.class)))
                     .thenThrow(new ResourceNotFoundException("Merchant not found."));
 
-            // act & assert & verify
             mockMvc.perform(put(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -329,7 +296,6 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @WithAnonymousUser
         @DisplayName("PUT should reject an unauthenticated caller")
         void updateRule_requiresAuthentication() throws Exception {
-            // act & assert & verify
             mockMvc.perform(put(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -340,7 +306,6 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code DELETE /api/v1/merchant-rules/{id}} deletes with 204, 403 for a rule that is not the caller's, and 403 when anonymous. */
     @Nested
     @DisplayName("deleteRule")
     class DeleteRuleTests {
@@ -348,7 +313,6 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("DELETE should delete the rule and return 204")
         void deleteRule_shouldReturn204() throws Exception {
-            // act & assert & verify
             mockMvc.perform(delete(ITEM_URL, RULE_ID).with(csrf()))
                     .andExpect(status().isNoContent());
 
@@ -358,10 +322,8 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("DELETE should return 403 when the caller does not own the rule")
         void deleteRule_notOwner_returns403() throws Exception {
-            // arrange
             when(securityService.isMerchantRuleOwner(eq(RULE_ID), any())).thenReturn(false);
 
-            // act & assert & verify
             mockMvc.perform(delete(ITEM_URL, RULE_ID).with(csrf()))
                     .andExpect(status().isForbidden());
 
@@ -371,10 +333,8 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("DELETE should return 404 when the service reports the rule missing")
         void deleteRule_missing_returns404() throws Exception {
-            // arrange
             doThrow(new ResourceNotFoundException("Rule not found")).when(merchantRuleService).deleteRule(eq(USER_ID), anyLong());
 
-            // act & assert & verify
             mockMvc.perform(delete(ITEM_URL, RULE_ID).with(csrf()))
                     .andExpect(status().isNotFound());
         }
@@ -383,7 +343,6 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @WithAnonymousUser
         @DisplayName("DELETE should reject an unauthenticated caller")
         void deleteRule_requiresAuthentication() throws Exception {
-            // act & assert & verify
             mockMvc.perform(delete(ITEM_URL, RULE_ID).with(csrf()))
                     .andExpect(status().isForbidden());
 
@@ -391,7 +350,6 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code POST /api/v1/merchant-rules/match-preview} returns the read-only preview for a draft rule, 400 on validation failures, 404 for a rule or merchant that is not the caller's, and is closed to anonymous callers. */
     @Nested
     @DisplayName("matchPreview")
     class MatchPreviewTests {
@@ -405,14 +363,12 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /match-preview should return 200 with the preview body")
         void matchPreview_validRequest_returns200WithBody() throws Exception {
-            // arrange
             MerchantRuleMatchRowDto row = new MerchantRuleMatchRowDto(5L, OffsetDateTime.parse("2026-10-01T00:00:00Z"),
                     "KROGER #1", new BigDecimal("-25.00"), "Checking", null,
                     MerchantRuleVerdict.WILL_ASSIGN, List.of(), null);
             MerchantRuleMatchPreviewDto preview = new MerchantRuleMatchPreviewDto(MERCHANT_NAME, 1, 1, 0, 0, 0, false, List.of(row), List.of(row.transactionId()), List.of());
             when(merchantRuleMatchPreviewService.preview(eq(USER_ID), any(MerchantRuleMatchPreviewRequest.class))).thenReturn(preview);
 
-            // act & assert & verify
             mockMvc.perform(post(URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -433,7 +389,6 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /match-preview should return 400 when a keyword is blank")
         void matchPreview_blankKeyword_returns400() throws Exception {
-            // act & assert & verify
             mockMvc.perform(post(URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -446,10 +401,8 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /match-preview should return 400 when there are more than 20 keywords")
         void matchPreview_moreThan20Keywords_returns400() throws Exception {
-            // arrange
             List<String> keywords = IntStream.rangeClosed(1, 21).mapToObj(i -> "KW" + i).toList();
 
-            // act & assert & verify
             mockMvc.perform(post(URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -462,11 +415,9 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /match-preview should return 200 with an empty preview for an empty keyword list")
         void matchPreview_emptyKeywordList_returns200Empty() throws Exception {
-            // arrange
             when(merchantRuleMatchPreviewService.preview(eq(USER_ID), any(MerchantRuleMatchPreviewRequest.class)))
                     .thenReturn(MerchantRuleMatchPreviewDto.empty(null));
 
-            // act & assert & verify
             mockMvc.perform(post(URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -479,11 +430,9 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /match-preview should return 404 for an unknown or foreign rule or merchant id")
         void matchPreview_unknownOrForeignId_returns404() throws Exception {
-            // arrange
             when(merchantRuleMatchPreviewService.preview(eq(USER_ID), any(MerchantRuleMatchPreviewRequest.class)))
                     .thenThrow(new ResourceNotFoundException("Rule not found"));
 
-            // act & assert & verify
             mockMvc.perform(post(URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -495,19 +444,16 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @WithAnonymousUser
         @DisplayName("POST /match-preview should reject an unauthenticated caller")
         void matchPreview_requiresAuthentication() throws Exception {
-            // act & assert & verify
             mockMvc.perform(post(URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(draft(null, List.of(KEYWORD)))))
-                    // no custom authentication entry point, so spring security answers 403
                     .andExpect(status().isForbidden());
 
             verifyNoInteractions(merchantRuleMatchPreviewService);
         }
     }
 
-    /** {@code POST /api/v1/merchant-rules/coverage} (PF-984) returns which descriptions the merchant's rules already win, 400 on validation failures and 404 for a merchant that is not the caller's. */
     @Nested
     @DisplayName("coverage")
     class CoverageTests {
@@ -518,13 +464,11 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /coverage should return 200 with the covered descriptions and winning rules")
         void coverage_validRequest_returns200WithBody() throws Exception {
-            // arrange
             MerchantRuleCoverageRequest request = new MerchantRuleCoverageRequest(MERCHANT_ID, List.of(STORE));
             MerchantRuleCoverageDto coverage = new MerchantRuleCoverageDto(MERCHANT_ID, List.of(STORE),
                     List.of(new MerchantRuleRefDto(RULE_ID, List.of(KEYWORD), MERCHANT_NAME, 0)));
             when(merchantRuleCoverageService.coverage(USER_ID, request)).thenReturn(coverage);
 
-            // act & assert & verify
             mockMvc.perform(post(URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -541,7 +485,6 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /coverage should return 400 without a merchant or without descriptions")
         void coverage_invalidRequest_returns400() throws Exception {
-            // act & assert & verify
             mockMvc.perform(post(URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -559,12 +502,10 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /coverage should return 404 for a merchant that is not the caller's")
         void coverage_foreignMerchant_returns404() throws Exception {
-            // arrange
             MerchantRuleCoverageRequest request = new MerchantRuleCoverageRequest(999L, List.of(STORE));
             when(merchantRuleCoverageService.coverage(USER_ID, request))
                     .thenThrow(new ResourceNotFoundException("Merchant not found."));
 
-            // act & assert & verify
             mockMvc.perform(post(URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -573,7 +514,6 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code GET /preview} lists the changes and {@code POST /apply} returns how many changed; both answer 403 when anonymous. */
     @Nested
     @DisplayName("preview and apply")
     class ApplyTests {
@@ -581,14 +521,12 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("GET /preview should return the changes for the signed-in user")
         void previewApply_returnsChanges() throws Exception {
-            // arrange
             MerchantDto merchant = MerchantDto.builder().id(MERCHANT_ID).name(MERCHANT_NAME).build();
             MerchantRuleChangePreviewDto change = new MerchantRuleChangePreviewDto(
                     5L, OffsetDateTime.parse("2026-01-02T00:00:00Z"), "KROGER #1", new BigDecimal("-12.50"),
                     "Main Checking", merchant, new MerchantRuleRefDto(RULE_ID, List.of(KEYWORD), MERCHANT_NAME, 1));
             when(merchantRuleApplyService.preview(USER_ID)).thenReturn(List.of(change));
 
-            // act & assert & verify
             mockMvc.perform(get(BASE_URL + "/preview"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$", hasSize(1)))
@@ -601,10 +539,8 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /apply should return the number of changed transactions")
         void applyRules_returnsCount() throws Exception {
-            // arrange
             when(merchantRuleApplyService.apply(USER_ID)).thenReturn(3);
 
-            // act & assert & verify
             mockMvc.perform(post(BASE_URL + "/apply").with(csrf()))
                     .andExpect(status().isOk())
                     .andExpect(content().string("3"));
@@ -615,7 +551,6 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @WithAnonymousUser
         @DisplayName("GET /preview and POST /apply should reject an unauthenticated caller")
         void previewAndApply_requireAuthentication() throws Exception {
-            // act & assert & verify
             mockMvc.perform(get(BASE_URL + "/preview")).andExpect(status().isForbidden());
             mockMvc.perform(post(BASE_URL + "/apply").with(csrf())).andExpect(status().isForbidden());
 
@@ -623,7 +558,6 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code POST /api/v1/merchant-rules/create-and-apply} (PF-921): the answer, and the validation of the rule and the id list. */
     @Nested
     @DisplayName("createAndApply")
     class CreateAndApplyTests {
@@ -636,11 +570,9 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST should return the rule id and the changed rows with their previous merchants")
         void createAndApply_shouldReturnResult() throws Exception {
-            // arrange
             when(merchantRuleService.createAndApply(eq(USER_ID), any())).thenReturn(new MerchantRuleApplyResultDto(
                     9L, 10L, List.of(new AppliedMerchantChangeDto(5L, null), new AppliedMerchantChangeDto(6L, 3L))));
 
-            // act & assert & verify
             mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(BODY_OK))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.ruleId").value(9))
@@ -651,11 +583,9 @@ class MerchantRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST should accept an empty id list (a rule and a new merchant, no rows) but reject an invalid rule")
         void createAndApply_shouldValidate() throws Exception {
-            // arrange
             when(merchantRuleService.createAndApply(eq(USER_ID), any()))
                     .thenReturn(new MerchantRuleApplyResultDto(9L, 10L, List.of()));
 
-            // act & assert & verify
             mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(BODY_NO_IDS))
                     .andExpect(status().isOk());
             mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(BODY_NO_KEYWORDS))

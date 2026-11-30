@@ -18,12 +18,6 @@ import java.util.Random;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Proves {@link RuleOrdering} reproduces {@code MerchantRuleQueries.FIND_ALL_BY_USER_ID}'s
- * ordering (priority desc, summed keyword length desc, id asc) against a real PostgreSQL
- * instance, so merchant rules rank in Java exactly as the SQL ranks them, the same guarantee
- * {@link RuleOrderingMatchesSqlOrderingTest} gives category rules.
- */
 @Import(MerchantRuleRepository.class)
 @DisplayName("RuleOrdering matches the merchant rule SQL ordering (PostgreSQL)")
 class MerchantRuleOrderingMatchesSqlOrderingTest extends BaseRepositoryTest {
@@ -47,8 +41,6 @@ class MerchantRuleOrderingMatchesSqlOrderingTest extends BaseRepositoryTest {
     @Test
     @DisplayName("ranking each saved rule as an edited draft over the shuffled saved set reproduces the sql order")
     void rank_reproducesFindByUserIdOrder() {
-        // arrange -- full ties broken by id, multi-keyword sums, a lower id with a shorter sum,
-        // and keywords whose character count differs from their utf-16 length
         insert(5, "BBBB");
         insert(5, "AAAA");
         insert(5, "CC", "DD");
@@ -69,10 +61,8 @@ class MerchantRuleOrderingMatchesSqlOrderingTest extends BaseRepositoryTest {
             Collections.shuffle(shuffled, new Random(saved.getId()));
             MerchantRule draft = saved.toBuilder().build();
 
-            // act
             List<MerchantRule> ranked = RuleOrdering.rank(shuffled, draft, saved.getId());
 
-            // assert & verify
             assertThat(ranked).extracting(MerchantRule::getId).containsExactlyElementsOf(expectedIds);
             assertThat(ranked).anySatisfy(rule -> assertThat(rule).isSameAs(draft));
         }

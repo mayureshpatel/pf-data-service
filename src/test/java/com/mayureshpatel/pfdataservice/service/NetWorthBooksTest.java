@@ -18,10 +18,6 @@ import com.mayureshpatel.pfdataservice.dto.report.networth.NetWorthGroupDto;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/**
- * Verifies the one liability sign rule in {@code NetWorthBooks}: a liability owes {@code abs(balance)}, however the
- * balance happens to be stored.
- */
 @DisplayName("NetWorthBooks Unit Tests")
 class NetWorthBooksTest {
     private static final String CREDIT_CARD = "CREDIT_CARD";

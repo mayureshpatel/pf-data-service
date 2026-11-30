@@ -12,13 +12,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Set;
 
-/**
- * Maps a JDBC {@link ResultSet} row to a {@link RecurringTransaction}, following the same
- * prefix/{@code hasColumn}-guarded convention as
- * {@link com.mayureshpatel.pfdataservice.repository.account.mapper.AccountRowMapper}. The
- * embedded {@code account} and {@code merchant} are delegated to {@link AccountRowMapper} and
- * {@link MerchantRowMapper} respectively.
- */
 @Component
 public class RecurringTransactionRowMapper extends JdbcMapperUtils implements RowMapper<RecurringTransaction> {
 
@@ -27,14 +20,6 @@ public class RecurringTransactionRowMapper extends JdbcMapperUtils implements Ro
         return mapRow(rs, "");
     }
 
-    /**
-     * Maps a ResultSet row to a RecurringTransaction object.
-     *
-     * @param rs     the ResultSet to map
-     * @param prefix the prefix to use for column names
-     * @return the mapped RecurringTransaction object
-     * @throws SQLException if an error occurs while accessing the ResultSet
-     */
     public RecurringTransaction mapRow(ResultSet rs, String prefix) throws SQLException {
         String safePrefix = normalizePrefix(prefix);
         Set<String> availableColumns = getAvailableColumns(rs);
@@ -49,10 +34,6 @@ public class RecurringTransactionRowMapper extends JdbcMapperUtils implements Ro
         return builder.build();
     }
 
-    /**
-     * The embedded-relation columns (PF-809: extracted from {@link #mapRow(ResultSet, String)}),
-     * each independently optional.
-     */
     private void mapRelationFields(RecurringTransaction.RecurringTransactionBuilder builder, ResultSet rs, String safePrefix, Set<String> availableColumns) throws SQLException {
         if (hasColumn(safePrefix + "user_id", availableColumns)) {
             builder.userId(rs.getLong(safePrefix + "user_id"));
@@ -68,10 +49,6 @@ public class RecurringTransactionRowMapper extends JdbcMapperUtils implements Ro
         }
     }
 
-    /**
-     * The scheduling/amount columns (PF-809: extracted from {@link #mapRow(ResultSet, String)}),
-     * each independently optional.
-     */
     private void mapScheduleFields(RecurringTransaction.RecurringTransactionBuilder builder, ResultSet rs, String safePrefix, Set<String> availableColumns) throws SQLException {
         if (hasColumn(safePrefix + "last_date", availableColumns)) {
             builder.lastDate(getLocalDate(rs, safePrefix + "last_date"));

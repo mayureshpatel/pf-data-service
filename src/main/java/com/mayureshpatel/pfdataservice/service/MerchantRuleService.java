@@ -31,12 +31,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/**
- * CRUD for keyword-based merchant rules (PF-904): keywords that point at one of the user's
- * merchants. The target merchant must belong to the signed-in user (a foreign or missing merchant
- * is a 404, checked through {@link MerchantService#requireOwnedMerchants}), and the owner always
- * comes from the session, never the request. Matching and applying rules are separate tickets.
- */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -52,14 +46,6 @@ public class MerchantRuleService {
     private final MerchantRuleMatchCounter matchCounter;
     private final MerchantRuleMatchPreviewService matchPreviewService;
 
-    /**
-     * Lists all of the user's rules in rule priority order, each with how many of the user's
-     * descriptions and live transactions it matches (PF-985), so the Rules tab can show which rules
-     * are doing work. The ledger is read once for every rule.
-     *
-     * @param userId the user id
-     * @return the user's rules with their match counts, possibly empty
-     */
     @Transactional(readOnly = true)
     public List<MerchantRuleDto> getRules(Long userId) {
         List<MerchantRule> rules = merchantRuleRepository.findByUserId(userId);
@@ -69,18 +55,6 @@ public class MerchantRuleService {
         return withCounts(userId, rules).toList();
     }
 
-    /**
-     * Lists one merchant's rules, in rule priority order, each with how many of the user's
-     * descriptions and live transactions it matches (PF-981), so a broad rule shows up before it
-     * quietly takes another merchant's descriptions. A match is counted whether or not the rule
-     * wins it. Each rule also carries its losses (PF-985): where import would give some of its
-     * matches to another merchant, and why, ranked among all of the user's rules.
-     *
-     * @param userId     the user id
-     * @param merchantId the merchant whose rules to list
-     * @return the merchant's rules with their match counts and losses, possibly empty
-     * @throws ResourceNotFoundException if the merchant doesn't exist or isn't the user's
-     */
     @Transactional(readOnly = true)
     public List<MerchantRuleDto> getRulesForMerchant(Long userId, Long merchantId) {
         merchantService.requireOwnedMerchant(userId, merchantId);
@@ -100,13 +74,6 @@ public class MerchantRuleService {
                 .toList();
     }
 
-    /**
-     * Maps rules to DTOs filled with their match counts over the user's ledger, read once.
-     *
-     * @param userId the user id
-     * @param rules  the rules to count, in the order to return them
-     * @return the DTOs, in the same order
-     */
     private Stream<MerchantRuleDto> withCounts(Long userId, List<MerchantRule> rules) {
         List<DescriptionAmountDto> ledger = transactionDescriptionRepository.findDescriptionAmounts(userId);
         Map<Long, MerchantRuleMatchCounter.Counts> counts = matchCounter.count(rules, ledger);
@@ -120,14 +87,6 @@ public class MerchantRuleService {
                 });
     }
 
-    /**
-     * Create a new merchant rule for a user
-     *
-     * @param userId  the user id
-     * @param request the merchant rule create request
-     * @return the newly created rule's generated id
-     * @throws ResourceNotFoundException if the merchant doesn't exist or isn't the user's
-     */
     @Transactional
     public Long createRule(Long userId, MerchantRuleCreateRequest request) {
         User user = userRepository.findById(userId)
@@ -149,14 +108,6 @@ public class MerchantRuleService {
         return merchantRuleRepository.insertAndReturnId(rule);
     }
 
-    /**
-     * Update an existing merchant rule for a user
-     *
-     * @param userId  the user id
-     * @param request the updated merchant rule request
-     * @return the number of rows updated
-     * @throws ResourceNotFoundException if the rule or the merchant doesn't exist or isn't the user's
-     */
     @Transactional
     public int updateRule(Long userId, MerchantRuleUpdateRequest request) {
         MerchantRule rule = requireOwnedRule(userId, request.getId());
@@ -176,22 +127,12 @@ public class MerchantRuleService {
         return merchantRuleRepository.update(updatedRule);
     }
 
-    /**
-     * Delete an existing merchant rule for a user
-     *
-     * @param userId the user id
-     * @param ruleId the rule id to delete
-     */
     @Transactional
     public void deleteRule(Long userId, Long ruleId) {
         requireOwnedRule(userId, ruleId);
         merchantRuleRepository.deleteById(ruleId, userId);
     }
 
-    /**
-     * Loads a rule and confirms it belongs to the user, as category rules do.
-     */
-    /** The rule's existing merchant, or the one named for it, created now if it does not exist yet. */
     private Long resolveMerchant(Long userId, MerchantRuleApplyRule rule) {
         if (rule.merchantId() != null) {
             return rule.merchantId();
@@ -209,25 +150,6 @@ public class MerchantRuleService {
         return rule;
     }
 
-    /**
-     * PF-921: creates a merchant rule and applies it, in one all-or-nothing step, to the
-     * transactions the user chose, overwriting any merchant they have. Only the chosen
-     * transactions change (never anything else), and a transaction that already has the rule's
-     * merchant is left alone. Every transaction that did change is returned with its previous
-     * merchant so the change can be undone. Settings merchant-rule apply and import are untouched:
-     * they still only fill merchant-less rows.
-     *
-     * <p>The merchant is an existing one of the user's or a new name, created (or an existing one with
-     * that name reused) inside the same transaction (PF-933), so a failed save leaves no stray merchant.
-     * Every chosen id must be the user's and the merchant must be theirs; the rule is created
-     * (which checks the merchant) before the update, and the whole method is one transaction, so a
-     * failure part-way, after the rule was saved, rolls the rule back too.
-     *
-     * @param userId  the user id
-     * @param request the rule to create and the chosen transaction ids
-     * @return the new rule id and the changed transactions with their previous merchants
-     * @throws AccessDeniedException if a chosen transaction is not the user's
-     */
     @Transactional
     public MerchantRuleApplyResultDto createAndApply(Long userId, MerchantRuleApplyRequest request) {
         List<Long> ids = request.transactionIds().stream().distinct().toList();

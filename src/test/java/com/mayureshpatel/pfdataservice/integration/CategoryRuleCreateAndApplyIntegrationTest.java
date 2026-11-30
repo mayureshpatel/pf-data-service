@@ -28,11 +28,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * PF-920: creating a category rule and applying it to chosen transactions in one step, against a
- * real Postgres -- the overwrite, the previous values for undo, the skipped transfer, the
- * "only the chosen ids" guarantee, a foreign id failing the whole call, and atomic rollback.
- */
 @AutoConfigureMockMvc
 @Sql(statements = {
         "DELETE FROM category_rules WHERE user_id = 920;",
@@ -86,10 +81,8 @@ class CategoryRuleCreateAndApplyIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should overwrite the chosen rows, report previous values, skip a transfer and touch nothing else")
     @WithCustomMockUser(id = USER_ID)
     void shouldApplyToChosenRowsOnly() throws Exception {
-        // act
         mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(body(List.of(92011L, 92012L, 92013L))))
-                // assert & verify -- the response
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ruleId").isNumber())
                 .andExpect(jsonPath("$.changes.length()").value(2))
@@ -99,7 +92,6 @@ class CategoryRuleCreateAndApplyIntegrationTest extends BaseIntegrationTest {
                         org.hamcrest.Matchers.contains((int) DINING)))
                 .andExpect(jsonPath("$.skippedTransactionIds[0]").value(92013));
 
-        // assert & verify -- the database
         assertThat(categoryOf(92011L)).isEqualTo(FAST_FOOD);
         assertThat(categoryOf(92012L)).isEqualTo(FAST_FOOD);
         assertThat(categoryOf(92013L)).isNull();
@@ -111,10 +103,8 @@ class CategoryRuleCreateAndApplyIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should fail the whole call, changing nothing and saving no rule, when an id is not the user's")
     @WithCustomMockUser(id = USER_ID)
     void shouldRejectAForeignIdWithoutChangingAnything() throws Exception {
-        // act
         mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(body(List.of(92011L, 92015L))))
-                // assert & verify
                 .andExpect(status().isForbidden());
 
         assertThat(categoryOf(92011L)).isNull();
@@ -126,14 +116,11 @@ class CategoryRuleCreateAndApplyIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should roll the rule back when the update fails after the rule was saved")
     @WithCustomMockUser(id = USER_ID)
     void shouldRollBackTheRuleWhenTheUpdateFails() throws Exception {
-        // arrange
         doThrow(new RuntimeException("boom")).when(transactionRepository)
                 .overwriteCategory(anyLong(), anyLong(), any());
 
-        // act
         mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(body(List.of(92011L))))
-                // assert & verify
                 .andExpect(status().is5xxServerError());
 
         assertThat(categoryOf(92011L)).isNull();
@@ -144,9 +131,7 @@ class CategoryRuleCreateAndApplyIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should create just the rule, changing no rows, when no transactions are chosen")
     @WithCustomMockUser(id = USER_ID)
     void shouldCreateJustTheRuleWhenNoTransactionsAreChosen() throws Exception {
-        // act
         mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body(List.of())))
-                // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.changes.length()").value(0));
 

@@ -2,17 +2,9 @@ package com.mayureshpatel.pfdataservice.repository.transaction.query;
 
 import lombok.NoArgsConstructor;
 
-/**
- * SQL query constants for {@code NetWorthRepository}. Every query joins {@code accounts}, filters
- * {@code accounts.user_id = :userId} and leaves soft-deleted transactions out. The signed flow
- * expression mirrors the balance math in {@code TransactionQueries.GET_NET_FLOW_FROM_DATE}: income, contributions, earnings and
- * transfers in add, expenses and transfers out subtract, an adjustment adds as it is, anything else subtracts (as Transaction.getNetChange does).
- * {@code FIND_MONTHLY_NET_FLOW} leaves out MANUAL-balance accounts: their transactions never move the balance.
- */
 @NoArgsConstructor(access = lombok.AccessLevel.PRIVATE)
 public final class NetWorthQueries {
 
-    /** The part of a query that restricts to the given accounts; appended only when accounts were chosen. */
     public static final String AND_ACCOUNTS = " and accounts.id in (:accountIds)";
 
     // language=SQL

@@ -19,7 +19,6 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Verifies {@code DiscoverCsvParser}'s single-Amount-column and legacy Debit/Credit parsing, one {@code @Nested} class per input shape below. */
 @DisplayName("DiscoverCsvParser unit tests")
 class DiscoverCsvParserTest {
 
@@ -38,7 +37,6 @@ class DiscoverCsvParserTest {
         assertThat(parser.getBankName()).isEqualTo(BankName.DISCOVER);
     }
 
-    /** A null input stream fails fast with {@link NullPointerException} before any parsing begins. */
     @Nested
     @DisplayName("parse() — setup error")
     class SetupErrorTests {
@@ -51,14 +49,6 @@ class DiscoverCsvParserTest {
         }
     }
 
-    /**
-     * A credit-card amount column is sign-inverted from a bank account's: a positive amount is a
-     * charge (EXPENSE) and a negative one is a payment or refund (INCOME, never TRANSFER_IN --
-     * same PF-829 reasoning as {@link CapitalOneCsvParserTest}, since this parser likewise can't
-     * tell a linked-account payment from a merchant refund). The transaction date parses as UTC
-     * midnight regardless of server timezone (PF-197), blank-date rows are skipped, and the
-     * category is always left null (categorization happens elsewhere).
-     */
     @Nested
     @DisplayName("parse() — valid CSV")
     class ValidCsvTests {
@@ -97,10 +87,6 @@ class DiscoverCsvParserTest {
         @Test
         @DisplayName("should parse negative amount as INCOME for credit card, not TRANSFER_IN (PF-829)")
         void parse_negativeAmount_returnsIncomeTransaction() {
-            // a negative amount here is a payment or a merchant refund -- either way, this parser
-            // has no way to tell them apart or confirm a real transfer's other half exists, so it
-            // must not pre-emptively classify it as a transfer (see PF-829: doing so made a real
-            // transfer un-matchable, and permanently hid real refunds from every total)
             String csv = CSV_HEADER +
                     "1/2/2025,INTERNET PAYMENT - THANK YOU,-843.00\n";
 
@@ -195,14 +181,6 @@ class DiscoverCsvParserTest {
         }
     }
 
-    /**
-     * Parses two real example export files from test resources end-to-end: the current format,
-     * and the pre-July-2022 Debit/Credit-column format (PF-198: every parsed amount must be
-     * genuinely non-zero, not silently zeroed by a missing-column bug). The fixture referenced by
-     * the second test was moved into the already-tracked {@code parser/} resource directory as
-     * part of PF-821, after the original path (an untracked local-only {@code sample-imports/}
-     * directory) returned null on a clean CI checkout and failed this test outright.
-     */
     @Nested
     @DisplayName("parse() — real CSV file")
     class RealCsvTests {
@@ -225,10 +203,6 @@ class DiscoverCsvParserTest {
         @Test
         @DisplayName("should parse the pre-July-2022 Debit/Credit-column format with correct, non-zero amounts (PF-198)")
         void parse_preJuly2022DiscoverFormat_parsesNonZeroAmounts() throws Exception {
-            // PF-821: was /sample-imports/Discover-2022-06.csv, an untracked local-only directory
-            // -- getResourceAsStream returned null on a clean CI checkout, failing this assertion
-            // immediately. Moved into the already-tracked parser/ fixture directory alongside this
-            // class's other real-format example CSVs.
             try (InputStream csvStream = getClass().getResourceAsStream("/parser/discover-old-example.csv")) {
                 assertThat(csvStream).isNotNull();
 
@@ -248,7 +222,6 @@ class DiscoverCsvParserTest {
         }
     }
 
-    /** The older Debit/Credit-column export format (superseded by a single Amount column) still classifies a credit-only row as INCOME rather than TRANSFER_IN, for the same PF-198/PF-829 reasons as {@link ValidCsvTests}. */
     @Nested
     @DisplayName("parse() — legacy Debit/Credit format")
     class LegacyDebitCreditFormatTests {

@@ -18,7 +18,6 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Verifies {@code SynovusCsvParser}'s Credit/Debit-column parsing across Synovus's several real export variants, one {@code @Nested} class per input shape below. */
 @DisplayName("SynovusCsvParser unit tests")
 class SynovusCsvParserTest {
 
@@ -37,12 +36,6 @@ class SynovusCsvParserTest {
         assertThat(parser.getBankName()).isEqualTo(BankName.SYNOVUS);
     }
 
-    /**
-     * A positive credit-plus-debit net parses as INCOME and a negative net as EXPENSE; blank-date
-     * rows are skipped, a 2-digit year (PF-214) and several real export quirks -- quoted fields
-     * with metadata and a footer row, tab-separated output, and a leading byte-order mark -- all
-     * parse correctly.
-     */
     @Nested
     @DisplayName("parse() — valid CSV")
     class ValidCsvTests {
@@ -50,7 +43,6 @@ class SynovusCsvParserTest {
         @Test
         @DisplayName("should return INCOME when credit > 0 and debit is 0 (net = credit + debit > 0)")
         void parse_creditOnly_returnsIncome() {
-            // net = 500 + 0 = 500 → INCOME
             String csv = CSV_HEADER +
                     "1/15/2025,Salary Deposit,500.00,0\n";
 
@@ -69,7 +61,6 @@ class SynovusCsvParserTest {
         @Test
         @DisplayName("should return EXPENSE when debit is negative and credit is 0 (net = credit + debit < 0)")
         void parse_debitNegative_returnsExpense() {
-            // net = 0 + (-50) = -50 → EXPENSE
             String csv = CSV_HEADER +
                     "1/20/2025,Grocery Store,0,-50.00\n";
 
@@ -185,8 +176,6 @@ class SynovusCsvParserTest {
         @Test
         @DisplayName("should correctly parse the 2-digit-year date format (PF-214)")
         void parse_twoDigitYearDate_parsesCorrectDate() {
-            // the pattern list's [M/d/yy] alternative was only ever incidentally exercised by
-            // the tab-separated test above, which never asserted the actual parsed date value
             String csv = CSV_HEADER +
                     "3/5/25,Two-Digit Year,10.00,0\n";
 
@@ -200,7 +189,6 @@ class SynovusCsvParserTest {
         }
     }
 
-    /** A null input stream fails fast with {@link NullPointerException} before any parsing begins. */
     @Nested
     @DisplayName("parse() — invalid input")
     class InvalidInputTests {
@@ -208,7 +196,6 @@ class SynovusCsvParserTest {
         @Test
         @DisplayName("should throw NullPointerException when InputStream is null")
         void parse_nullInputStream_throwsNullPointerException() {
-            // NullPointerException is thrown by InputStreamReader before the try-catch wraps it
             assertThatThrownBy(() -> parser.parse(ACCOUNT_ID, null))
                     .isInstanceOf(NullPointerException.class);
         }

@@ -20,7 +20,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Verifies {@code MerchantRuleRepository} against a real PostgreSQL instance: the keyword child-table mapping, priority and specificity ordering, ownership-scoped writes and the ON DELETE CASCADE from merchants and rules. */
 @Import(MerchantRuleRepository.class)
 @DisplayName("MerchantRuleRepository Integration Tests (PostgreSQL)")
 class MerchantRuleRepositoryTest extends BaseRepositoryTest {
@@ -50,24 +49,20 @@ class MerchantRuleRepositoryTest extends BaseRepositoryTest {
                 .param("id", ruleId).query(Long.class).single();
     }
 
-    /** {@code findByUserId} orders by priority desc, summed keyword length desc, then id asc; results carry their merchant and keyword set; {@code findById} returns one rule or empty. */
     @Nested
     @DisplayName("Find Operations")
     class FindTests {
         @Test
         @DisplayName("should order by priority desc, then summed keyword length desc, then id asc")
         void shouldOrderBySqlRules() {
-            // arrange
             Long lowPriority = repository.insertAndReturnId(baseRule().keywords(List.of("ZZZZZZZZZZ")).priority(1).build());
             Long shortKeyword = repository.insertAndReturnId(baseRule().keywords(List.of("A")).priority(5).build());
             Long longMulti = repository.insertAndReturnId(baseRule().keywords(List.of("BBBBB", "CCCCC")).priority(5).build());
             Long tieFirst = repository.insertAndReturnId(baseRule().keywords(List.of("DDDD")).priority(9).build());
             Long tieSecond = repository.insertAndReturnId(baseRule().keywords(List.of("EEEE")).priority(9).build());
 
-            // act
             List<MerchantRule> result = repository.findByUserId(USER_1);
 
-            // assert & verify
             assertEquals(List.of(tieFirst, tieSecond, longMulti, shortKeyword, lowPriority),
                     result.stream().map(MerchantRule::getId).toList());
         }
@@ -75,16 +70,13 @@ class MerchantRuleRepositoryTest extends BaseRepositoryTest {
         @Test
         @DisplayName("should attach the merchant, owner and full keyword set in insertion order")
         void shouldAssembleRule() {
-            // arrange
             Long id = repository.insertAndReturnId(baseRule()
                     .merchant(Merchant.builder().id(AMAZON_ID).build())
                     .keywords(List.of(KEYWORD_KROGER, "MKTP")).matchType(MatchType.AND).build());
 
-            // act
             MerchantRule found = repository.findByUserId(USER_1).stream()
                     .filter(r -> r.getId().equals(id)).findFirst().orElseThrow();
 
-            // assert & verify
             assertEquals(List.of(KEYWORD_KROGER, "MKTP"), found.getKeywords());
             assertEquals(MatchType.AND, found.getMatchType());
             assertEquals(USER_1, found.getUser().getId());
@@ -95,23 +87,18 @@ class MerchantRuleRepositoryTest extends BaseRepositoryTest {
         @Test
         @DisplayName("should not return another user's rules")
         void shouldScopeToUser() {
-            // arrange
             repository.insertAndReturnId(baseRule().keywords(List.of(KEYWORD_KROGER)).build());
 
-            // act
             List<MerchantRule> result = repository.findByUserId(2L);
 
-            // assert & verify
             assertTrue(result.isEmpty());
         }
 
         @Test
         @DisplayName("findById should return the rule with its keywords, or empty when missing")
         void shouldFindById() {
-            // arrange
             Long id = repository.insertAndReturnId(baseRule().keywords(List.of(KEYWORD_KROGER)).build());
 
-            // act & assert & verify
             MerchantRule found = repository.findById(id).orElseThrow();
             assertEquals(List.of(KEYWORD_KROGER), found.getKeywords());
             assertEquals(WHOLE_FOODS_ID, found.getMerchant().getId());
@@ -119,21 +106,17 @@ class MerchantRuleRepositoryTest extends BaseRepositoryTest {
         }
     }
 
-    /** {@code insertAndReturnId}, {@code update} and {@code deleteById} persist correctly, replace keywords wholesale, are scoped to the owning user, and cascade. */
     @Nested
     @DisplayName("Write Operations")
     class WriteTests {
         @Test
         @DisplayName("should insert a rule, generate an id and round-trip the amount range")
         void shouldInsert() {
-            // arrange
             MerchantRule rule = baseRule().keywords(List.of(KEYWORD_KROGER, "FUEL"))
                     .minAmount(new BigDecimal("5.00")).maxAmount(new BigDecimal("20.00")).build();
 
-            // act
             Long id = repository.insertAndReturnId(rule);
 
-            // assert & verify
             assertNotNull(id);
             MerchantRule persisted = repository.findById(id).orElseThrow();
             assertEquals(List.of(KEYWORD_KROGER, "FUEL"), persisted.getKeywords());
@@ -145,10 +128,8 @@ class MerchantRuleRepositoryTest extends BaseRepositoryTest {
         @Test
         @DisplayName("should store null amount bounds as null")
         void shouldStoreNullAmounts() {
-            // act
             Long id = repository.insertAndReturnId(baseRule().keywords(List.of(KEYWORD_KROGER)).build());
 
-            // assert & verify
             MerchantRule persisted = repository.findById(id).orElseThrow();
             assertEquals(null, persisted.getMinAmount());
             assertEquals(null, persisted.getMaxAmount());
@@ -157,7 +138,6 @@ class MerchantRuleRepositoryTest extends BaseRepositoryTest {
         @Test
         @DisplayName("update should replace fields, merchant and the whole keyword set")
         void shouldUpdate() {
-            // arrange
             MerchantRule rule = baseRule().keywords(List.of("OLD")).matchType(MatchType.OR).build();
             Long id = repository.insertAndReturnId(rule);
             MerchantRule updated = rule.toBuilder()
@@ -170,10 +150,8 @@ class MerchantRuleRepositoryTest extends BaseRepositoryTest {
                     .maxAmount(new BigDecimal("50.00"))
                     .build();
 
-            // act
             int rows = repository.update(updated);
 
-            // assert & verify
             assertEquals(1, rows);
             MerchantRule persisted = repository.findById(id).orElseThrow();
             assertEquals(List.of("NEW1", "NEW2"), persisted.getKeywords());
@@ -186,7 +164,6 @@ class MerchantRuleRepositoryTest extends BaseRepositoryTest {
         @Test
         @DisplayName("update by the wrong user should affect zero rows and leave the keywords intact")
         void shouldNotUpdateForWrongUser() {
-            // arrange
             MerchantRule rule = baseRule().keywords(List.of(KEYWORD_ORIGINAL, "B")).build();
             Long id = repository.insertAndReturnId(rule);
             MerchantRule attempt = rule.toBuilder()
@@ -195,10 +172,8 @@ class MerchantRuleRepositoryTest extends BaseRepositoryTest {
                     .user(User.builder().id(2L).build())
                     .build();
 
-            // act
             int rows = repository.update(attempt);
 
-            // assert & verify
             assertEquals(0, rows);
             assertEquals(List.of(KEYWORD_ORIGINAL, "B"), repository.findById(id).orElseThrow().getKeywords());
         }
@@ -206,13 +181,10 @@ class MerchantRuleRepositoryTest extends BaseRepositoryTest {
         @Test
         @DisplayName("deleteById should delete the rule and its keyword rows")
         void shouldDeleteWithKeywords() {
-            // arrange
             Long id = repository.insertAndReturnId(baseRule().keywords(List.of("A", "B")).build());
 
-            // act
             int rows = repository.deleteById(id, USER_1);
 
-            // assert & verify
             assertEquals(1, rows);
             assertTrue(repository.findById(id).isEmpty());
             assertEquals(0, countKeywordRows(id));
@@ -221,13 +193,10 @@ class MerchantRuleRepositoryTest extends BaseRepositoryTest {
         @Test
         @DisplayName("deleteById by the wrong user should delete nothing")
         void shouldNotDeleteForWrongUser() {
-            // arrange
             Long id = repository.insertAndReturnId(baseRule().keywords(List.of(KEYWORD_ORIGINAL)).build());
 
-            // act
             int rows = repository.deleteById(id, 2L);
 
-            // assert & verify
             assertEquals(0, rows);
             assertTrue(repository.findById(id).isPresent());
         }
@@ -235,15 +204,12 @@ class MerchantRuleRepositoryTest extends BaseRepositoryTest {
         @Test
         @DisplayName("deleting a merchant should delete its rules and their keywords")
         void shouldCascadeOnMerchantDelete() {
-            // arrange
             Long onWholeFoods = repository.insertAndReturnId(baseRule().keywords(List.of("WFM", "WHOLE")).build());
             Long onAmazon = repository.insertAndReturnId(baseRule()
                     .merchant(Merchant.builder().id(AMAZON_ID).build()).keywords(List.of("AMZN")).build());
 
-            // act
             jdbcClient.sql("delete from merchants where id = :id").param("id", WHOLE_FOODS_ID).update();
 
-            // assert & verify
             assertTrue(repository.findById(onWholeFoods).isEmpty());
             assertEquals(0, countKeywordRows(onWholeFoods));
             assertTrue(repository.findById(onAmazon).isPresent());

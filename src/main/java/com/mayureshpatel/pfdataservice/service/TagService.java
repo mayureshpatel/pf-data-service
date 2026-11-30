@@ -18,12 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
-/**
- * CRUD for a user's tags, plus assigning/removing a tag on a specific transaction. Delegates
- * storage to {@link TagRepository}, including the transaction_tags join-table operations, which
- * live there rather than on {@link TransactionRepository} since they're tag-domain functionality
- * that this class is what actually exposes.
- */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -35,25 +29,12 @@ public class TagService {
     private final UserRepository userRepository;
     private final TransactionRepository transactionRepository;
 
-    /**
-     * Get all tags for a user.
-     *
-     * @param userId the user id
-     * @return the user's tags
-     */
     public List<TagDto> getTags(Long userId) {
         return tagRepository.findAllByUserId(userId).stream()
                 .map(TagDtoMapper::toDto)
                 .toList();
     }
 
-    /**
-     * Creates a new tag for a user.
-     *
-     * @param userId  the user id
-     * @param request the tag to create
-     * @return the newly created tag's generated id
-     */
     @Transactional
     public Long createTag(Long userId, TagCreateRequest request) {
         User user = userRepository.findById(userId)
@@ -69,13 +50,6 @@ public class TagService {
         return tagRepository.insertAndReturnId(tag);
     }
 
-    /**
-     * Renames/recolors an existing tag owned by the user.
-     *
-     * @param userId  the user id
-     * @param request the updated tag, including its id
-     * @return the number of rows affected
-     */
     @Transactional
     public int updateTag(Long userId, TagUpdateRequest request) {
         Tag tag = tagRepository.findById(request.getId())
@@ -93,13 +67,6 @@ public class TagService {
         return tagRepository.update(updated);
     }
 
-    /**
-     * Deletes a tag owned by the user. Its transaction_tags rows are removed automatically
-     * (ON DELETE CASCADE on tag_id), not by this method.
-     *
-     * @param userId the user id
-     * @param tagId  the tag id to delete
-     */
     @Transactional
     public void deleteTag(Long userId, Long tagId) {
         Tag tag = tagRepository.findById(tagId)
@@ -112,14 +79,6 @@ public class TagService {
         tagRepository.deleteById(tagId, userId);
     }
 
-    /**
-     * Assigns a tag to a transaction. Both must be owned by the caller -- ownership of neither is
-     * implied by owning the other.
-     *
-     * @param userId        the user id
-     * @param tagId         the tag to assign
-     * @param transactionId the transaction to assign it to
-     */
     @Transactional
     public void assignToTransaction(Long userId, Long tagId, Long transactionId) {
         tagRepository.findById(tagId, userId)
@@ -130,14 +89,6 @@ public class TagService {
         tagRepository.insertTransactionTag(transactionId, tagId);
     }
 
-    /**
-     * Removes a tag from a transaction. Both must be owned by the caller, same as
-     * {@link #assignToTransaction}.
-     *
-     * @param userId        the user id
-     * @param tagId         the tag to remove
-     * @param transactionId the transaction to remove it from
-     */
     @Transactional
     public void removeFromTransaction(Long userId, Long tagId, Long transactionId) {
         tagRepository.findById(tagId, userId)

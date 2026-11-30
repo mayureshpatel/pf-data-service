@@ -10,22 +10,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
-/**
- * Utility class for loading SQL queries from external files.
- * Queries are cached after first load for performance.
- */
 @Component
 public class SqlLoader {
 
     private final ConcurrentMap<String, String> queryCache = new ConcurrentHashMap<>();
 
-    /**
-     * Load a SQL query from a file in the classpath.
-     *
-     * @param path the classpath path to the SQL file (e.g., "sql/currency/findById.sql")
-     * @return the SQL query as a string
-     * @throws SqlLoadException if the file cannot be read
-     */
     public String load(String path) {
         return queryCache.computeIfAbsent(path, this::loadFromFile);
     }
@@ -39,9 +28,6 @@ public class SqlLoader {
         }
     }
 
-    /**
-     * Clear the query cache. Useful for testing or if queries need to be reloaded.
-     */
     public void clearCache() {
         queryCache.clear();
     }

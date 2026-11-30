@@ -14,14 +14,6 @@ import org.springframework.test.context.ActiveProfiles;
 
 import javax.sql.DataSource;
 
-/**
- * Base class for all Repository layer tests.
- * Uses @JdbcTest for minimal context (only JDBC related beans).
- * Disables the default H2 embedded database replacement to use Testcontainers PostgreSQL.
- * Automatically seeds the database before each test to ensure a clean, consistent baseline.
- *
- * We use @ComponentScan to pull in all RowMappers and Query classes which are needed by Repositories.
- */
 @JdbcTest(includeFilters = @ComponentScan.Filter(
         type = FilterType.REGEX,
         pattern = ".*(RowMapper|Queries|SqlLoader).*"

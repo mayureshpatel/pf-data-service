@@ -13,15 +13,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
-/**
- * Folds a flat list of descriptions into {@link DescriptionGroupDto}s for the merchants page's
- * Unlinked tab: one group per {@link DescriptionGroupKeys#key}, filtered by a search with optional
- * {@code -exclude} terms, with look-alike groups marked similar and ordered next to each other.
- * <p>
- * Grouping happens in memory over the user's whole description list (about a thousand rows for a
- * heavy user) because the group key is not something sql can index or page by; the caller pages
- * the result.
- */
 @NoArgsConstructor(access = lombok.AccessLevel.PRIVATE)
 public final class DescriptionGrouper {
 
@@ -29,23 +20,6 @@ public final class DescriptionGrouper {
             Comparator.comparingLong(DescriptionGroupDto::transactionCount).reversed()
                     .thenComparing(DescriptionGroupDto::key);
 
-    /**
-     * Groups and filters the descriptions.
-     * <p>
-     * Similar keys are worked out before the search is applied, so "kroger -fuel" still shows that
-     * fuel groups exist. The search is case-insensitive: every word not starting with {@code -}
-     * must appear somewhere in the description (in any order), and no word of the description may
-     * start with an exclude term (a word starting with {@code -}), so {@code -fuel} drops
-     * "KROGER FUEL CTR" but not "BIOFUEL". Groups left with no variants drop out and the rest are
-     * recounted.
-     * <p>
-     * Ordering: groups sharing a first word form a family; families sort by combined usage, then
-     * groups within a family by usage, ties by key.
-     *
-     * @param descriptions the user's descriptions, most used first (that order is kept per group)
-     * @param search       the search, or {@code null}/blank for none
-     * @return the ordered groups
-     */
     public static List<DescriptionGroupDto> group(List<TransactionDescriptionDto> descriptions, String search) {
         Map<String, List<TransactionDescriptionDto>> byKey = new LinkedHashMap<>();
         for (TransactionDescriptionDto description : descriptions) {
@@ -76,7 +50,6 @@ public final class DescriptionGrouper {
     private static Map<String, Set<String>> similarKeys(Set<String> keys) {
         Map<String, Set<String>> similar = new HashMap<>();
         for (String key : keys) {
-            // every shorter whole-word prefix of this key that is itself a group is a look-alike
             int space = key.indexOf(' ');
             while (space > 0) {
                 String prefix = key.substring(0, space);
@@ -108,7 +81,6 @@ public final class DescriptionGrouper {
         return space < 0 ? key : key.substring(0, space);
     }
 
-    /** A parsed search: include words and exclude terms, all lowercase. */
     private record Search(List<String> includes, List<String> excludes) {
 
         static Search parse(String search) {
@@ -129,7 +101,6 @@ public final class DescriptionGrouper {
 
         boolean matches(TransactionDescriptionDto description) {
             String folded = DescriptionKeys.fold(description.description());
-            // a leading space lets " term" match the start of any word, the first one included
             String wordStarts = " " + folded;
             return includes.stream().allMatch(folded::contains)
                     && excludes.stream().noneMatch(term -> wordStarts.contains(" " + term));

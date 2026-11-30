@@ -18,7 +18,6 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Verifies {@code StandardCsvParser}'s single-Amount-column parsing (this codebase's own generic {@code date,description,amount} format), one {@code @Nested} class per input shape below. */
 @DisplayName("StandardCsvParser unit tests")
 class StandardCsvParserTest {
 
@@ -37,13 +36,6 @@ class StandardCsvParserTest {
         assertThat(parser.getBankName()).isEqualTo(BankName.STANDARD);
     }
 
-    /**
-     * A negative amount parses as EXPENSE, positive or zero as INCOME; a dollar sign and
-     * thousands-comma inside a quoted field strip cleanly. Dates accept a full ISO-8601
-     * offset-date-time string, and -- the single most likely real-world input for the format this
-     * app's own UI advertises as "Generic format (Date, Description, Amount)" -- a plain date with
-     * no time or offset, which parses as UTC midnight (PF-311).
-     */
     @Nested
     @DisplayName("parse() — valid CSV")
     class ValidCsvTests {
@@ -101,8 +93,6 @@ class StandardCsvParserTest {
         @Test
         @DisplayName("should strip dollar signs and commas from amount")
         void parse_amountWithDollarAndCommas_parsedCorrectly() {
-            // Quote the amount so the CSV parser treats it as a single field (otherwise
-            // the comma in "-$1,250.00" would split it into two separate columns)
             String csv = CSV_HEADER +
                     "2025-01-01T00:00:00Z,Groceries,\"-$1,250.00\"\n";
 
@@ -163,9 +153,6 @@ class StandardCsvParserTest {
         @Test
         @DisplayName("should parse a plain ISO date (no time or offset) as UTC midnight — PF-311")
         void parse_plainIsoDate_setsTransactionDateAsUtcMidnight() {
-            // this is the single most likely real-world input for a format the UI itself
-            // advertises to users as "Generic format (Date, Description, Amount)" -- a plain
-            // date, not a full offset-date-time string.
             String csv = CSV_HEADER +
                     "2025-06-15,Test,100.00\n";
 
@@ -180,7 +167,6 @@ class StandardCsvParserTest {
         }
     }
 
-    /** A null input stream fails fast with {@link NullPointerException} before any parsing begins. */
     @Nested
     @DisplayName("parse() — invalid input")
     class InvalidInputTests {
@@ -188,7 +174,6 @@ class StandardCsvParserTest {
         @Test
         @DisplayName("should throw NullPointerException when InputStream is null")
         void parse_nullInputStream_throwsNullPointerException() {
-            // NullPointerException is thrown by InputStreamReader before the try-catch wraps it
             assertThatThrownBy(() -> parser.parse(ACCOUNT_ID, null))
                     .isInstanceOf(NullPointerException.class);
         }

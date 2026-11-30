@@ -12,13 +12,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Set;
 
-/**
- * Maps a JDBC {@link ResultSet} row to a {@link CategoryRule}, following the same
- * prefix/{@code hasColumn}-guarded convention as
- * {@link com.mayureshpatel.pfdataservice.repository.account.mapper.AccountRowMapper}. The
- * embedded {@code category} and {@code user} are delegated to {@link CategoryRowMapper} and
- * {@link UserRowMapper} respectively.
- */
 @Component
 public class CategoryRuleRowMapper extends JdbcMapperUtils implements RowMapper<CategoryRule> {
 
@@ -27,12 +20,6 @@ public class CategoryRuleRowMapper extends JdbcMapperUtils implements RowMapper<
         return mapRow(rs, "");
     }
 
-    /**
-     * @param rs     the ResultSet containing the row data
-     * @param prefix the prefix to use for column names
-     * @return the mapped CategoryRule object
-     * @throws SQLException if an error occurs while accessing the ResultSet
-     */
     public static CategoryRule mapRow(ResultSet rs, String prefix) throws SQLException {
         String safePrefix = normalizePrefix(prefix);
         Set<String> availableColumns = getAvailableColumns(rs);
@@ -49,19 +36,10 @@ public class CategoryRuleRowMapper extends JdbcMapperUtils implements RowMapper<
         return builder.build();
     }
 
-    /**
-     * The one required column (PF-809: extracted from {@link #mapRow(ResultSet, String)}) --
-     * {@code null} whether the column is simply absent from the query or present but itself
-     * {@code null}, since either way there's no rule to map.
-     */
     private static Long requireId(ResultSet rs, String safePrefix, Set<String> availableColumns) throws SQLException {
         return hasColumn(safePrefix + "id", availableColumns) ? getLongOrNull(rs, safePrefix + "id") : null;
     }
 
-    /**
-     * Every column besides {@code id} and the audit trail, each independently optional
-     * (PF-809: extracted from {@link #mapRow(ResultSet, String)}).
-     */
     private static void mapOptionalFields(CategoryRule.CategoryRuleBuilder builder, ResultSet rs, String safePrefix, Set<String> availableColumns) throws SQLException {
         if (availableColumns.contains(safePrefix + "match_type")) {
             String matchType = rs.getString(safePrefix + "match_type");

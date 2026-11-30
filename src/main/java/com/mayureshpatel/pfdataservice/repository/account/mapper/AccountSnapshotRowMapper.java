@@ -10,10 +10,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Set;
 
-/**
- * Maps a JDBC {@link ResultSet} row to an {@link AccountSnapshot}, following the same
- * prefix/{@code hasColumn}-guarded pattern as {@link com.mayureshpatel.pfdataservice.repository.account.mapper.AccountRowMapper}.
- */
 @Component
 public class AccountSnapshotRowMapper extends JdbcMapperUtils implements RowMapper<AccountSnapshot> {
 
@@ -22,14 +18,6 @@ public class AccountSnapshotRowMapper extends JdbcMapperUtils implements RowMapp
         return mapRow(rs, "");
     }
 
-    /**
-     * Maps a ResultSet row to an AccountSnapshot object with prefix support.
-     *
-     * @param rs    the ResultSet containing the row data
-     * @param prefix the prefix to use for column names
-     * @return the mapped AccountSnapshot object
-     * @throws SQLException if an error occurs while accessing the ResultSet
-     */
     public static AccountSnapshot mapRow(ResultSet rs, String prefix) throws SQLException {
         String safePrefix = normalizePrefix(prefix);
         Set<String> availableColumns = getAvailableColumns(rs);

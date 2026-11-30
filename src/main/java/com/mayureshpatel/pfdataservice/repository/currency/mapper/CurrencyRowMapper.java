@@ -10,11 +10,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Set;
 
-/**
- * Maps a JDBC {@link ResultSet} row to a {@link Currency}, following the same
- * prefix/{@code hasColumn}-guarded convention as
- * {@link com.mayureshpatel.pfdataservice.repository.account.mapper.AccountRowMapper}.
- */
 @Component
 public class CurrencyRowMapper extends JdbcMapperUtils implements RowMapper<Currency> {
 
@@ -23,14 +18,6 @@ public class CurrencyRowMapper extends JdbcMapperUtils implements RowMapper<Curr
         return mapRow(rs, "");
     }
 
-    /**
-     * Maps currency row from ResultSet with specified prefix on column names.
-     *
-     * @param rs     the ResultSet to map from
-     * @param prefix the prefix to apply to column names
-     * @return the mapped Currency object
-     * @throws SQLException if an error occurs while accessing ResultSet
-     */
     public static Currency mapRow(ResultSet rs, String prefix) throws SQLException {
         String safePrefix = normalizePrefix(prefix);
         Set<String> availableColumns = getAvailableColumns(rs);

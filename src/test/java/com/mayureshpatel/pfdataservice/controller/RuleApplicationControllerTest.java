@@ -23,7 +23,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Unit tests for {@link RuleApplicationController} (PF-922): the undo answer, the "something to undo" validation, and the 403 for anonymous callers. */
 @DisplayName("RuleApplicationController Unit Tests")
 @WithCustomMockUser(id = BaseControllerTest.USER_ID)
 class RuleApplicationControllerTest extends BaseControllerTest {
@@ -36,11 +35,9 @@ class RuleApplicationControllerTest extends BaseControllerTest {
     @Test
     @DisplayName("POST should return what was restored, skipped and deleted")
     void undo_shouldReturnResult() throws Exception {
-        // arrange
         when(ruleApplicationUndoService.undo(eq(USER_ID), any()))
                 .thenReturn(new RuleApplicationUndoResultDto(1, List.of(6L), true, false));
 
-        // act & assert & verify
         mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(BODY_CATEGORY))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.restoredCount").value(1))
@@ -52,7 +49,6 @@ class RuleApplicationControllerTest extends BaseControllerTest {
     @Test
     @DisplayName("POST should reject a request that has neither a category nor a merchant result")
     void undo_requiresSomethingToUndo() throws Exception {
-        // act & assert & verify
         mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(ruleApplicationUndoService);
@@ -62,7 +58,6 @@ class RuleApplicationControllerTest extends BaseControllerTest {
     @WithAnonymousUser
     @DisplayName("POST should reject an unauthenticated caller")
     void undo_requiresAuthentication() throws Exception {
-        // act & assert & verify
         mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(BODY_CATEGORY))
                 .andExpect(status().isForbidden());
     }
@@ -70,12 +65,10 @@ class RuleApplicationControllerTest extends BaseControllerTest {
     @Test
     @DisplayName("POST create-both-and-apply should return each kind's result")
     void createBoth_shouldReturnBothResults() throws Exception {
-        // arrange
         when(ruleApplicationService.createBothAndApply(eq(USER_ID), any())).thenReturn(new CreateBothAndApplyResultDto(
                 new CategoryRuleApplyResultDto(1L, 2L, List.of(new AppliedCategoryChangeDto(5L, null)), List.of()),
                 new MerchantRuleApplyResultDto(3L, 4L, List.of(new AppliedMerchantChangeDto(5L, null)))));
 
-        // act & assert & verify
         mockMvc.perform(post(BOTH_URL).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(BOTH_BODY))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.category.ruleId").value(1))
@@ -87,7 +80,6 @@ class RuleApplicationControllerTest extends BaseControllerTest {
     @Test
     @DisplayName("POST create-both-and-apply should reject a request missing either kind")
     void createBoth_requiresBothKinds() throws Exception {
-        // act & assert & verify
         mockMvc.perform(post(BOTH_URL).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(ruleApplicationService);

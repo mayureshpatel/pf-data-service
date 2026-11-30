@@ -31,7 +31,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Verifies {@link CategoryBatchService}: creation with inherited properties, skipping of existing and duplicate names, and the input limits. */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("CategoryBatchService Unit Tests")
 class CategoryBatchServiceTest {
@@ -79,13 +78,10 @@ class CategoryBatchServiceTest {
     @Test
     @DisplayName("should create a parent and subcategories that inherit type, color and icon")
     void createsParentAndSubsWithInheritedProperties() {
-        // arrange
         stubUserAndInserts(List.of());
 
-        // act
         CategoryBatchResultDto result = service.createBatch(USER_ID, request(group("Housing", "Rent", "Repairs")));
 
-        // assert & verify
         assertEquals(3, result.createdCount());
         assertEquals(1, result.createdParents());
         assertEquals(2, result.createdSubcategories());
@@ -105,14 +101,11 @@ class CategoryBatchServiceTest {
     @Test
     @DisplayName("should create several parents")
     void createsMultipleParents() {
-        // arrange
         stubUserAndInserts(List.of());
 
-        // act
         CategoryBatchResultDto result = service.createBatch(USER_ID,
                 request(group("Housing", "Rent"), group(FOOD, GROCERIES)));
 
-        // assert & verify
         assertEquals(4, result.createdCount());
         assertEquals(2, result.createdParents());
         verify(categoryRepository, times(4)).insert(any(CategoryCreateRequest.class));
@@ -121,13 +114,10 @@ class CategoryBatchServiceTest {
     @Test
     @DisplayName("should ignore blank subcategory lines")
     void ignoresBlankLines() {
-        // arrange
         stubUserAndInserts(List.of());
 
-        // act
         CategoryBatchResultDto result = service.createBatch(USER_ID, request(group(FOOD, "", "  ", GROCERIES)));
 
-        // assert & verify
         assertEquals(2, result.createdCount());
         assertTrue(result.skipped().isEmpty());
     }
@@ -135,15 +125,12 @@ class CategoryBatchServiceTest {
     @Test
     @DisplayName("should reuse an existing parent, add new subs under it and report the parent skipped")
     void reusesExistingParent() {
-        // arrange
         Category existing = Category.builder().id(7L).userId(USER_ID).name("food").type("INCOME")
                 .color("#000000").icon("apple").build();
         stubUserAndInserts(List.of(existing));
 
-        // act
         CategoryBatchResultDto result = service.createBatch(USER_ID, request(group(" Food ", GROCERIES)));
 
-        // assert & verify
         assertEquals(1, result.createdCount());
         assertEquals(0, result.createdParents());
         assertEquals(1, result.skipped().size());
@@ -160,15 +147,12 @@ class CategoryBatchServiceTest {
     @Test
     @DisplayName("should skip and report a subcategory that already exists under the parent")
     void skipsExistingSub() {
-        // arrange
         Category parent = Category.builder().id(7L).userId(USER_ID).name(FOOD).type(EXPENSE).build();
         Category sub = Category.builder().id(8L).userId(USER_ID).name("groceries").parentId(7L).build();
         stubUserAndInserts(List.of(parent, sub));
 
-        // act
         CategoryBatchResultDto result = service.createBatch(USER_ID, request(group(FOOD, GROCERIES, "Dining")));
 
-        // assert & verify
         assertEquals(1, result.createdSubcategories());
         assertEquals(2, result.skipped().size());
         assertEquals(GROCERIES, result.skipped().get(1).name());
@@ -178,15 +162,12 @@ class CategoryBatchServiceTest {
     @Test
     @DisplayName("should not treat the same name under another parent as a duplicate")
     void sameSubNameUnderOtherParentIsCreated() {
-        // arrange
         Category other = Category.builder().id(9L).userId(USER_ID).name("Other").build();
         Category sub = Category.builder().id(10L).userId(USER_ID).name("Misc").parentId(9L).build();
         stubUserAndInserts(List.of(other, sub));
 
-        // act
         CategoryBatchResultDto result = service.createBatch(USER_ID, request(group(FOOD, "Misc")));
 
-        // assert & verify
         assertEquals(2, result.createdCount());
         assertTrue(result.skipped().isEmpty());
     }
@@ -194,14 +175,11 @@ class CategoryBatchServiceTest {
     @Test
     @DisplayName("should create duplicate names inside the request once and report the extras")
     void duplicatesInRequestCreatedOnce() {
-        // arrange
         stubUserAndInserts(List.of());
 
-        // act
         CategoryBatchResultDto result = service.createBatch(USER_ID,
                 request(group(FOOD, GROCERIES, "groceries"), group("FOOD", "Dining")));
 
-        // assert & verify
         assertEquals(3, result.createdCount());
         assertEquals(1, result.createdParents());
         assertEquals(2, result.skipped().size());
@@ -213,14 +191,11 @@ class CategoryBatchServiceTest {
     @Test
     @DisplayName("should reject an over-long name and name the value")
     void rejectsOverLongName() {
-        // arrange
         String longName = "x".repeat(51);
 
-        // act
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> service.createBatch(USER_ID, request(group(FOOD, longName))));
 
-        // assert & verify
         assertTrue(ex.getMessage().contains(longName));
         verify(categoryRepository, never()).insert(any(CategoryCreateRequest.class));
     }
@@ -228,7 +203,6 @@ class CategoryBatchServiceTest {
     @Test
     @DisplayName("should reject a blank parent name")
     void rejectsBlankParent() {
-        // act & assert & verify
         assertThrows(IllegalArgumentException.class, () -> service.createBatch(USER_ID, request(group("  "))));
         verify(categoryRepository, never()).insert(any(CategoryCreateRequest.class));
     }
@@ -236,10 +210,8 @@ class CategoryBatchServiceTest {
     @Test
     @DisplayName("should reject more than 50 groups")
     void rejectsTooManyGroups() {
-        // arrange
         List<CategoryBatchGroup> groups = IntStream.range(0, 51).mapToObj(i -> group("G" + i)).toList();
 
-        // act & assert & verify
         assertThrows(IllegalArgumentException.class,
                 () -> service.createBatch(USER_ID, new CategoryBatchRequest(groups)));
         verify(categoryRepository, never()).insert(any(CategoryCreateRequest.class));
@@ -248,12 +220,10 @@ class CategoryBatchServiceTest {
     @Test
     @DisplayName("should reject more than 300 names in total")
     void rejectsTooManyNames() {
-        // arrange
         List<String> subs = new ArrayList<>();
         IntStream.range(0, 300).forEach(i -> subs.add("S" + i));
         CategoryBatchGroup big = new CategoryBatchGroup("Big", EXPENSE, null, null, subs);
 
-        // act & assert & verify
         assertThrows(IllegalArgumentException.class, () -> service.createBatch(USER_ID, request(big)));
         verify(categoryRepository, never()).insert(any(CategoryCreateRequest.class));
     }
@@ -261,10 +231,8 @@ class CategoryBatchServiceTest {
     @Test
     @DisplayName("should reject an unknown category type")
     void rejectsInvalidType() {
-        // arrange
         CategoryBatchGroup bad = new CategoryBatchGroup(FOOD, "NOPE", null, null, List.of());
 
-        // act & assert & verify
         assertThrows(IllegalArgumentException.class, () -> service.createBatch(USER_ID, request(bad)));
     }
 }

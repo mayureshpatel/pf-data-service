@@ -19,10 +19,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Undoes a rule the ledger just created and applied (PF-922): puts the changed transactions back
- * and deletes the rule, as one all-or-nothing step scoped to the authenticated user.
- */
 @Tag(name = "Rule Applications", description = "Undoing a rule that was created and applied to chosen transactions")
 @RestController
 @RequestMapping("/api/v1/rule-applications")
@@ -32,14 +28,6 @@ public class RuleApplicationController {
     private final RuleApplicationUndoService ruleApplicationUndoService;
     private final RuleApplicationService ruleApplicationService;
 
-    /**
-     * Creates a category rule and a merchant rule from the same keyword and applies both to the
-     * transactions the user chose, all or nothing (PF-934): if either kind fails, neither is saved.
-     *
-     * @param userDetails the authenticated user
-     * @param request     the category and merchant rules with the transactions for each
-     * @return each kind's result, which together are what an undo needs
-     */
     @Operation(operationId = "createBothRulesAndApply", summary = "Create a category rule and a merchant rule and apply both",
             description = "Creates both rules and applies each to its chosen transactions, overwriting existing values; all or nothing across the two kinds")
     @ApiResponse(responseCode = "200", description = "Both rules created and applied; previous values returned for undo")
@@ -53,14 +41,6 @@ public class RuleApplicationController {
         return ResponseEntity.ok(ruleApplicationService.createBothAndApply(userDetails.getId(), request));
     }
 
-    /**
-     * Undoes a create-and-apply: restores the previous category and/or merchant of each transaction
-     * it changed (leaving any that changed since alone) and deletes the rule(s) it created.
-     *
-     * @param userDetails the authenticated user
-     * @param request     the create-and-apply result(s) to undo, sent back as returned
-     * @return how many transactions were restored, which were left alone, and which rules were deleted
-     */
     @Operation(operationId = "undoRuleApplication", summary = "Undo a created-and-applied rule",
             description = "Restores the previous values the apply reported, leaving rows that changed since alone, and deletes the rule(s) it created")
     @ApiResponse(responseCode = "200", description = "Undone; the response says what was restored and skipped")

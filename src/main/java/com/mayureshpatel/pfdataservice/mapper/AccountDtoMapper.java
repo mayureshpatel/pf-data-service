@@ -9,22 +9,11 @@ import com.mayureshpatel.pfdataservice.dto.user.UserDto;
 
 import java.math.BigDecimal;
 
-/** Converts the {@link Account} domain object into its API-facing {@link AccountDto}. */
 public final class AccountDtoMapper {
 
     private AccountDtoMapper() {
     }
 
-    /**
-     * Hand-builds the nested {@code UserDto}/{@code AccountTypeDto}/{@code CurrencyDto} inline
-     * rather than delegating to their own dedicated mappers -- the existing {@code todo} below
-     * flags this as worth refactoring, not a deliberate inconsistency with the rest of this
-     * package's mappers.
-     *
-     * @param account the domain account to convert, or {@code null}
-     * @return the equivalent DTO, or {@code null} if {@code account} was {@code null}
-     */
-    // todo: refactor by using specific dto mappers
     public static AccountDto toDto(Account account) {
         if (account == null) {
             return null;
@@ -40,7 +29,6 @@ public final class AccountDtoMapper {
             bankName = BankName.fromString(account.getBankCode());
         }
 
-        // money in and gain only mean something on a hand-entered balance
         BigDecimal moneyIn = account.isManualBalance() ? account.getMoneyIn() : null;
         BigDecimal gain = account.isManualBalance() ? gainOver(moneyIn, account.getLatestRecordedBalance()) : null;
 
@@ -59,10 +47,6 @@ public final class AccountDtoMapper {
         );
     }
 
-    /**
-     * The balance as shown to the user: an asset shows its balance, a liability shows what it owes as a
-     * negative number (loans are stored positive, cards negative), the same rule the net worth view uses.
-     */
     private static BigDecimal displayBalance(Account account) {
         BigDecimal balance = account.getCurrentBalance();
         if (balance == null || account.getType() == null || account.getType().isAsset()) {
@@ -71,7 +55,6 @@ public final class AccountDtoMapper {
         return balance.abs().negate();
     }
 
-    /** Converts the account's type, or returns {@code null} when it has none. */
     private static AccountTypeDto toTypeDto(Account account) {
         if (account.getType() == null) {
             return null;
@@ -87,7 +70,6 @@ public final class AccountDtoMapper {
         );
     }
 
-    /** Converts the account's currency, or returns {@code null} when it has none. */
     private static CurrencyDto toCurrencyDto(Account account) {
         if (account.getCurrency() == null) {
             return null;
@@ -99,7 +81,6 @@ public final class AccountDtoMapper {
                 account.getCurrency().isActive());
     }
 
-    /** The gain of the latest recorded balance over money in, or {@code null} when either is unknown. */
     private static BigDecimal gainOver(BigDecimal moneyIn, BigDecimal latestRecordedBalance) {
         if (moneyIn == null || latestRecordedBalance == null) {
             return null;

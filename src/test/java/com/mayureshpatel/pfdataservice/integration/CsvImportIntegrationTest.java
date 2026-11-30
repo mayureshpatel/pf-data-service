@@ -25,7 +25,6 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-/** An end-to-end integration test (real Spring context, real database via {@link BaseIntegrationTest}'s Testcontainers setup, real {@code MockMvc} HTTP calls) of the full CSV-import flow: upload a file to get previews, then submit the approved previews to be saved as real transactions -- verifying the two endpoints actually compose correctly together, not just each in isolation. */
 @AutoConfigureMockMvc
 class CsvImportIntegrationTest extends BaseIntegrationTest {
 
@@ -46,7 +45,6 @@ class CsvImportIntegrationTest extends BaseIntegrationTest {
             "INSERT INTO accounts (id, user_id, name, type, current_balance, bank_name) VALUES (100, 100, 'Test Account', 'CHECKING', 1000.00, 'STANDARD') ON CONFLICT DO NOTHING;"
     })
     void shouldUploadAndSaveCsvTransactions() throws Exception {
-        // 1. Upload CSV to get Previews
         String csvContent = "Date,Description,Amount\n2024-01-01T00:00:00Z,Test Merchant,-50.00\n";
         MockMultipartFile file = new MockMultipartFile(
                 "file",
@@ -67,11 +65,10 @@ class CsvImportIntegrationTest extends BaseIntegrationTest {
                 .andExpect(jsonPath("$[0].amount").value(50.00))
                 .andExpect(jsonPath("$[0].type").value("EXPENSE"));
 
-        // 2. Map preview to SaveTransactionRequest
         TransactionDto transactionDto = TransactionDto.builder()
                 .date(OffsetDateTime.now())
                 .description("Test Merchant")
-                .amount(new BigDecimal("50.00")) // Save request expects positive amount
+                .amount(new BigDecimal("50.00"))
                 .type(TransactionType.EXPENSE)
                 .build();
 
@@ -82,7 +79,6 @@ class CsvImportIntegrationTest extends BaseIntegrationTest {
                 100L
         );
 
-        // 3. Save Bulk Transactions
         mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/transactions/bulk")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(List.of(saveRequest))))
@@ -92,12 +88,6 @@ class CsvImportIntegrationTest extends BaseIntegrationTest {
                 .andExpect(jsonPath("$[0].savedCount").value(1));
     }
 
-    /**
-     * Proves each file in a bulk request commits in its own transaction: a file whose hash was
-     * already imported is reported as skipped, and the fresh file after it is still persisted.
-     * Unit tests mock the proxy, so only a real database run can catch an outer transaction
-     * rolling everything back.
-     */
     @Test
     @DisplayName("should persist a fresh file even when an earlier file in the same bulk request was already imported")
     @WithCustomMockUser(id = 101L)
@@ -106,7 +96,6 @@ class CsvImportIntegrationTest extends BaseIntegrationTest {
             "INSERT INTO accounts (id, user_id, name, type, current_balance, bank_name) VALUES (101, 101, 'Bulk Account', 'CHECKING', 1000.00, 'STANDARD') ON CONFLICT DO NOTHING;"
     })
     void shouldCommitFreshFileWhenEarlierFileAlreadyImported() throws Exception {
-        // arrange
         SaveTransactionRequest firstFile = singleRowRequest("first.csv", "bulk-hash-1", "Bulk First Merchant");
         SaveTransactionRequest secondFile = singleRowRequest("second.csv", "bulk-hash-2", "Bulk Second Merchant");
         mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/transactions/bulk")
@@ -115,11 +104,9 @@ class CsvImportIntegrationTest extends BaseIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].status").value("IMPORTED"));
 
-        // act
         mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/transactions/bulk")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(List.of(firstFile, secondFile))))
-                // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].fileName").value("first.csv"))
                 .andExpect(jsonPath("$[0].status").value("SKIPPED_ALREADY_IMPORTED"))

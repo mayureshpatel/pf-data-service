@@ -12,25 +12,20 @@ import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Verifies {@code BudgetDtoMapper}'s static {@code toDto} mapping (in {@link ToDtoMappingTests}), plus confirms the private constructor of this static-utility-only class is instantiable via reflection, solely to satisfy coverage tooling. */
 @DisplayName("BudgetDtoMapper Unit Tests")
 class BudgetDtoMapperTest {
 
     @Test
     @DisplayName("Private constructor should be accessible for coverage")
     void testPrivateConstructor() throws Exception {
-        // arrange
         Constructor<BudgetDtoMapper> constructor = BudgetDtoMapper.class.getDeclaredConstructor();
         constructor.setAccessible(true);
 
-        // act
         BudgetDtoMapper instance = constructor.newInstance();
 
-        // assert & verify
         assertNotNull(instance);
     }
 
-    /** {@code toDto} returns null for a null source, maps every field (nesting the category into its own sub-DTO) when fully populated, and leaves {@code userId}/{@code category} null without throwing when the source leaves them null. */
     @Nested
     @DisplayName("Method: toDto")
     class ToDtoMappingTests {
@@ -38,17 +33,14 @@ class BudgetDtoMapperTest {
         @Test
         @DisplayName("should return null when source is null")
         void toDto_shouldReturnNullWhenSourceIsNull() {
-            // act
             BudgetDto result = BudgetDtoMapper.toDto(null);
 
-            // assert & verify
             assertNull(result);
         }
 
         @Test
         @DisplayName("should map all fields when source is fully populated")
         void toDto_shouldMapAllFields() {
-            // arrange
             Budget budget = Budget.builder()
                     .id(1L)
                     .userId(100L)
@@ -58,10 +50,8 @@ class BudgetDtoMapperTest {
                     .year(2023)
                     .build();
 
-            // act
             BudgetDto dto = BudgetDtoMapper.toDto(budget);
 
-            // assert & verify
             assertNotNull(dto);
             assertEquals(budget.getId(), dto.id());
             assertEquals(budget.getUserId(), dto.userId());
@@ -75,7 +65,6 @@ class BudgetDtoMapperTest {
         @Test
         @DisplayName("should handle null userId and categoryId")
         void toDto_shouldHandleNullIds() {
-            // arrange
             Budget budget = Budget.builder()
                     .id(1L)
                     .userId(null)
@@ -85,10 +74,8 @@ class BudgetDtoMapperTest {
                     .year(2023)
                     .build();
 
-            // act
             BudgetDto dto = BudgetDtoMapper.toDto(budget);
 
-            // assert & verify
             assertNotNull(dto);
             assertNull(dto.userId());
             assertNull(dto.category());

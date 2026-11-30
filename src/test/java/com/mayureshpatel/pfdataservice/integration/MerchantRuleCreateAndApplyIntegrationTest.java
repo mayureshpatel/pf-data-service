@@ -28,11 +28,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * PF-921: creating a merchant rule and applying it to chosen transactions in one step, against a
- * real Postgres -- the overwrite, the previous values for undo, the "only the chosen ids"
- * guarantee, a foreign transaction or merchant failing the whole call, and atomic rollback.
- */
 @AutoConfigureMockMvc
 @Sql(statements = {
         "DELETE FROM merchant_rules WHERE user_id = 930;",
@@ -97,10 +92,8 @@ class MerchantRuleCreateAndApplyIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should overwrite the chosen rows, report previous values and touch nothing else")
     @WithCustomMockUser(id = USER_ID)
     void shouldApplyToChosenRowsOnly() throws Exception {
-        // act
         mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(body(TACO_BELL, List.of(93011L, 93012L))))
-                // assert & verify -- the response
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ruleId").isNumber())
                 .andExpect(jsonPath("$.changes.length()").value(2))
@@ -109,7 +102,6 @@ class MerchantRuleCreateAndApplyIntegrationTest extends BaseIntegrationTest {
                 .andExpect(jsonPath("$.changes[?(@.transactionId==93012)].previousMerchantId").value(
                         org.hamcrest.Matchers.contains((int) OLD_MERCHANT)));
 
-        // assert & verify -- the database
         assertThat(merchantOf(93011L)).isEqualTo(TACO_BELL);
         assertThat(merchantOf(93012L)).isEqualTo(TACO_BELL);
         assertThat(merchantOf(93013L)).isNull();
@@ -120,10 +112,8 @@ class MerchantRuleCreateAndApplyIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should fail the whole call, changing nothing and saving no rule, when a transaction is not the user's")
     @WithCustomMockUser(id = USER_ID)
     void shouldRejectAForeignTransactionWithoutChangingAnything() throws Exception {
-        // act
         mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(body(TACO_BELL, List.of(93011L, 93014L))))
-                // assert & verify
                 .andExpect(status().isForbidden());
 
         assertThat(merchantOf(93011L)).isNull();
@@ -135,10 +125,8 @@ class MerchantRuleCreateAndApplyIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should not accept another user's merchant, changing nothing and saving no rule")
     @WithCustomMockUser(id = USER_ID)
     void shouldRejectAForeignMerchantWithoutChangingAnything() throws Exception {
-        // act
         mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(body(THEIR_MERCHANT, List.of(93011L))))
-                // assert & verify
                 .andExpect(status().is4xxClientError());
 
         assertThat(merchantOf(93011L)).isNull();
@@ -149,14 +137,11 @@ class MerchantRuleCreateAndApplyIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should roll the rule back when the update fails after the rule was saved")
     @WithCustomMockUser(id = USER_ID)
     void shouldRollBackTheRuleWhenTheUpdateFails() throws Exception {
-        // arrange
         doThrow(new RuntimeException("boom")).when(transactionRepository)
                 .overwriteMerchant(anyLong(), anyLong(), any());
 
-        // act
         mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(body(TACO_BELL, List.of(93011L))))
-                // assert & verify
                 .andExpect(status().is5xxServerError());
 
         assertThat(merchantOf(93011L)).isNull();
@@ -167,10 +152,8 @@ class MerchantRuleCreateAndApplyIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should create the named merchant in the same step and give it to the chosen rows")
     @WithCustomMockUser(id = USER_ID)
     void shouldCreateANewMerchantByName() throws Exception {
-        // act
         mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(bodyNamed("PF921 Brand New", List.of(93011L))))
-                // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.merchantId").isNumber())
                 .andExpect(jsonPath("$.changes.length()").value(1));
@@ -184,10 +167,8 @@ class MerchantRuleCreateAndApplyIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should reuse an existing merchant whose name matches ignoring case, creating no duplicate")
     @WithCustomMockUser(id = USER_ID)
     void shouldReuseAnExistingMerchantNamedTheSameIgnoringCase() throws Exception {
-        // act
         mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(bodyNamed("pf921 TACO BELL", List.of(93011L))))
-                // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.merchantId").value(TACO_BELL));
 
@@ -199,14 +180,11 @@ class MerchantRuleCreateAndApplyIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should leave no stray merchant behind when the update fails after the merchant was created")
     @WithCustomMockUser(id = USER_ID)
     void shouldNotLeaveAStrayMerchantWhenTheUpdateFails() throws Exception {
-        // arrange
         doThrow(new RuntimeException("boom")).when(transactionRepository)
                 .overwriteMerchant(anyLong(), anyLong(), any());
 
-        // act
         mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(bodyNamed("PF921 Stray", List.of(93011L))))
-                // assert & verify
                 .andExpect(status().is5xxServerError());
 
         assertThat(merchantsNamed("PF921 Stray")).isZero();
@@ -217,13 +195,11 @@ class MerchantRuleCreateAndApplyIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should reject a rule that names no merchant, and one that names two")
     @WithCustomMockUser(id = USER_ID)
     void shouldRejectNeitherOrBothMerchants() throws Exception {
-        // arrange
         String neither = objectMapper.writeValueAsString(new MerchantRuleApplyRequest(
                 new MerchantRuleApplyRule(null, null, List.of(KEYWORD), null, null, null, null), List.of(93011L)));
         String both = objectMapper.writeValueAsString(new MerchantRuleApplyRequest(
                 new MerchantRuleApplyRule(TACO_BELL, "Another", List.of(KEYWORD), null, null, null, null), List.of(93011L)));
 
-        // act & assert & verify
         mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(neither))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(both))
@@ -235,10 +211,8 @@ class MerchantRuleCreateAndApplyIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should create the rule and a new merchant with no rows when no transactions are chosen")
     @WithCustomMockUser(id = USER_ID)
     void shouldCreateARuleAndANewMerchantWithoutAnyRows() throws Exception {
-        // act
         mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(bodyNamed("PF921 No Rows", List.of())))
-                // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.changes.length()").value(0));
 

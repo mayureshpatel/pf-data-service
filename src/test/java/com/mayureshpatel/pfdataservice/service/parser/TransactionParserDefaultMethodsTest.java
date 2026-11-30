@@ -19,13 +19,6 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Verifies the {@code default} helper methods on the {@code TransactionParser} interface itself
- * -- {@code isValidRecord}, {@code parseDate}, {@code configureTransactionTypeAndAmount}, and
- * {@code parseAmount} -- using a minimal anonymous implementation that only overrides the two
- * abstract methods, so these shared helpers are tested once here rather than redundantly through
- * every concrete per-bank parser.
- */
 @DisplayName("TransactionParser interface default methods unit tests")
 class TransactionParserDefaultMethodsTest {
 
@@ -96,7 +89,7 @@ class TransactionParserDefaultMethodsTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> parser.parseAmount(records.get(2), COLUMN_AMOUNT))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Invalid amount format");
-        assertThat(parser.parseAmount(records.get(3), COLUMN_AMOUNT)).isEqualByComparingTo("0"); // Empty string case
+        assertThat(parser.parseAmount(records.get(3), COLUMN_AMOUNT)).isEqualByComparingTo("0");
     }
 
     @Test
@@ -107,7 +100,6 @@ class TransactionParserDefaultMethodsTest {
         try (CSVParser csvParser = CSVFormat.DEFAULT.withFirstRecordAsHeader().parse(new StringReader(csv))) {
             CSVRecord record = csvParser.iterator().next();
 
-            // "NonExistent" isn't a real column in this file at all -- distinct from being blank
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> parser.parseAmount(record, "NonExistent"))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("missing from this file");

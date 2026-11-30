@@ -15,24 +15,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/**
- * Gold Standard examples for Mapper unit testing.
- * Demonstrates testing for full mapping, partial mapping, and null handling using @Nested organization.
- */
 @DisplayName("Mapper Gold Standard Tests")
 class MapperGoldStandardTest {
 
     @Test
     @DisplayName("Private constructor should be accessible for coverage")
     void testPrivateConstructor() throws Exception {
-        // arrange
         Constructor<AccountDtoMapper> constructor = AccountDtoMapper.class.getDeclaredConstructor();
         constructor.setAccessible(true);
 
-        // act
         AccountDtoMapper instance = constructor.newInstance();
 
-        // assert & verify
         assertNotNull(instance);
     }
 
@@ -43,17 +36,14 @@ class MapperGoldStandardTest {
         @Test
         @DisplayName("should return null when source is null")
         void toDto_shouldReturnNullWhenSourceIsNull() {
-            // act
             AccountDto result = AccountDtoMapper.toDto(null);
 
-            // assert & verify
             assertNull(result);
         }
 
         @Test
         @DisplayName("should map all fields when source is fully populated")
         void toDto_shouldMapAllFields() {
-            // arrange
             Account account = Account.builder()
                     .id(1L)
                     .userId(100L)
@@ -64,10 +54,8 @@ class MapperGoldStandardTest {
                     .bankCode("CAPITAL_ONE")
                     .build();
 
-            // act
             AccountDto dto = AccountDtoMapper.toDto(account);
 
-            // assert & verify
             assertNotNull(dto);
             assertEquals(account.getId(), dto.id());
             assertEquals(account.getName(), dto.name());
@@ -81,16 +69,13 @@ class MapperGoldStandardTest {
         @Test
         @DisplayName("should handle null optional fields")
         void toDto_shouldHandleNullOptionals() {
-            // arrange
             Account account = Account.builder()
                     .id(1L)
                     .name("Minimal Account")
                     .build();
 
-            // act
             AccountDto dto = AccountDtoMapper.toDto(account);
 
-            // assert & verify
             assertNotNull(dto);
             assertNull(dto.user());
             assertNull(dto.type());

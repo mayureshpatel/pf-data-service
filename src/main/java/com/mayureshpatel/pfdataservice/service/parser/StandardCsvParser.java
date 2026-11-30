@@ -20,25 +20,13 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.stream.Stream;
 
-/**
- * Parser for the application's own generic CSV format: {@code description}, {@code amount}
- * (negative for expenses, positive for income), and {@code date} columns, case-insensitively
- * matched by exact header name (unlike {@link UniversalCsvParser}, which fuzzy-matches header
- * name variants).
- */
 @Component
 public class StandardCsvParser implements TransactionParser {
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public BankName getBankName() {
         return BankName.STANDARD;
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public Stream<Transaction> parse(Long accountId, InputStream inputStream) {
         BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
@@ -49,9 +37,6 @@ public class StandardCsvParser implements TransactionParser {
                 .setTrim(true)
                 .get()
                 .parse(reader)) {
-            // materialized eagerly, inside the try, so both resources above are guaranteed
-            // closed before this method returns -- not left open behind a lazily-evaluated
-            // Stream.onClose() callback a caller might never trigger (PF-812)
             return csvParser.stream()
                     .map(this::mapToTransaction)
                     .toList()
@@ -61,15 +46,6 @@ public class StandardCsvParser implements TransactionParser {
         }
     }
 
-    /**
-     * Maps one CSV row to a transaction. The amount's sign determines the transaction type
-     * (negative -> expense, non-negative -> income) and is normalized to an absolute value. A
-     * zero amount is therefore stored as a real {@code $0.00} INCOME transaction, not skipped --
-     * deliberately, matching every other parser in this codebase (PF-822).
-     *
-     * @param csvRecord the CSV record to map
-     * @return the parsed transaction
-     */
     private Transaction mapToTransaction(CSVRecord csvRecord) {
         Transaction t = Transaction.builder()
                 .description(csvRecord.get("description"))
@@ -87,17 +63,6 @@ public class StandardCsvParser implements TransactionParser {
                 .build();
     }
 
-    /**
-     * Parses the date column, accepting either a full ISO-8601 offset-date-time (e.g.
-     * "2025-01-15T00:00:00Z") or a plain ISO-8601 local date (e.g. "2025-01-15"), the latter
-     * defaulted to UTC midnight -- never a hardcoded or system-inferred local timezone (PF-311).
-     * A date-only value is the most likely real input for this format, which the UI advertises to
-     * users simply as "Generic format (Date, Description, Amount)"; it previously threw an
-     * unhandled {@link DateTimeParseException} instead of importing successfully.
-     *
-     * @param dateStr the raw date column value
-     * @return the parsed date, at UTC midnight if no time/offset was present
-     */
     private OffsetDateTime parseDate(String dateStr) {
         try {
             return OffsetDateTime.parse(dateStr);

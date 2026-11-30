@@ -6,21 +6,9 @@ import lombok.NoArgsConstructor;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-/**
- * SQL query constants for {@code TransactionRepository} -- by far this codebase's largest query
- * class, backing everything from basic CRUD to the dashboard pulse widget and the Reports feature's
- * category/cash-flow breakdowns. {@link #ENRICHED_COLUMNS}/{@link #ENRICHED_JOINS} are shared
- * building blocks composed into most of the {@code FIND_*} queries below that need a fully
- * hydrated transaction (account, category, merchant all joined in), rather than every such query
- * repeating the same column list and joins independently.
- */
 @NoArgsConstructor(access = lombok.AccessLevel.PRIVATE)
 public final class TransactionQueries {
 
-    /**
-     * Comma-separated list of aliased columns for fully hydrated transaction queries.
-     * Covers transaction, account (with type), category (with parent), and merchant.
-     */
     public static final String ENRICHED_COLUMNS =
             """
                     transactions.id,
@@ -68,9 +56,6 @@ public final class TransactionQueries {
                     merchants.user_id as merchant_user_id
                     """;
 
-    /**
-     * JOIN clauses that hydrate account (with type), category (with parent), and merchant.
-     */
     public static final String ENRICHED_JOINS =
             "join accounts ON transactions.account_id = accounts.id " +
                     "left join account_types ON accounts.type = account_types.code " +
@@ -78,23 +63,14 @@ public final class TransactionQueries {
                     "left join categories parent_categories ON categories.parent_id = parent_categories.id " +
                     "left join merchants ON transactions.merchant_id = merchants.id";
 
-    /**
-     * Concatenation fragments shared by the {@code FIND_*} queries below that build their SQL by
-     * composing {@link #ENRICHED_COLUMNS}/{@link #ENRICHED_JOINS} with a query-specific {@code
-     * where} clause, rather than a self-contained text block.
-     */
     private static final String SELECT = "select ";
     private static final String FROM_TRANSACTIONS = " from transactions ";
     private static final String WHERE_USER_OWNS_ACCOUNT = " where accounts.user_id = :userId";
     private static final String AND_NOT_DELETED = "   and transactions.deleted_at is null";
 
-    /** Name prefix of the generated keyword parameters ({@code k0}, {@code k1}, ...). */
     public static final String CANDIDATE_KEYWORD_PARAM_PREFIX = "k";
 
     // language=SQL
-    // PF-308: batch-fetches tags for a whole page of transactions in one query (not per-row),
-    // assembled onto each Transaction in Java by TransactionRepository.findAll -- same pattern as
-    // CategoryRuleRepository's keyword-set assembly (PF-315).
     public static final String FIND_TAGS_BY_TRANSACTION_IDS = """
             select transaction_tags.transaction_id, tags.*
             from transaction_tags
@@ -136,16 +112,6 @@ public final class TransactionQueries {
             AND_NOT_DELETED +
             " order by transactions.date desc";
 
-    /**
-     * Builds the PF-900 candidate-prefilter query: the same select, joins, ownership scope and
-     * soft-delete exclusion as {@link #FIND_BY_USER_ID}, restricted to rows whose lowercased
-     * description matches any of {@code keywordCount} bound {@code like} patterns. Only the
-     * generated parameter names ({@code :k0}, {@code :k1}, ...) are ever placed in the SQL text;
-     * the keyword values themselves are bound separately, so user input is never concatenated.
-     *
-     * @param keywordCount how many {@code :kN} predicates to generate; must be at least 1
-     * @return the sql with one {@code lower(description) like :kN escape '\'} predicate per keyword
-     */
     public static String findCandidatesByDescriptionKeywords(int keywordCount) {
         String predicates = IntStream.range(0, keywordCount)
                 .mapToObj(i -> "lower(transactions.description) like :"
@@ -157,7 +123,6 @@ public final class TransactionQueries {
     }
 
     // language=SQL
-    // PF-907: the merchant-less candidates for applying merchant rules; same scope as FIND_BY_USER_ID
     public static final String FIND_MERCHANTLESS_BY_USER_ID = SELECT + ENRICHED_COLUMNS +
             FROM_TRANSACTIONS + ENRICHED_JOINS +
             WHERE_USER_OWNS_ACCOUNT +
@@ -166,8 +131,6 @@ public final class TransactionQueries {
             " order by transactions.date desc, transactions.id desc";
 
     // language=SQL
-    // pf-980: give a merchant to the user's live transactions that have none and whose folded
-    // description is one of the given link keys; returns the ids it changed so the link can be undone.
     public static final String FILL_MERCHANT_BY_NORMALIZED_DESCRIPTIONS = """
             update transactions
             set merchant_id = :merchantId, updated_at = CURRENT_TIMESTAMP
@@ -179,8 +142,6 @@ public final class TransactionQueries {
             """.replace("${descriptionKey}", DescriptionKeys.sqlFold("transactions.description"));
 
     // language=SQL
-    // pf-980 undo: clear the merchant a link request filled, only on rows that still carry it;
-    // returns the ids it cleared.
     public static final String CLEAR_MERCHANT_IF_CURRENT = """
             update transactions
             set merchant_id = null, updated_at = CURRENT_TIMESTAMP
@@ -192,7 +153,6 @@ public final class TransactionQueries {
             """;
 
     // language=SQL
-    // pf-981: every live transaction's description and amount, for counting rule matches
     public static final String FIND_DESCRIPTION_AMOUNTS = """
             select t.description, t.amount
             from transactions t
@@ -201,21 +161,10 @@ public final class TransactionQueries {
               and t.deleted_at is null
             """;
 
-    /** Name prefix of the generated transaction id parameters of the merchant batch update. */
     public static final String ASSIGN_ID_PARAM_PREFIX = "tx";
 
-    /** Name prefix of the generated merchant id parameters of the merchant batch update. */
     public static final String ASSIGN_MERCHANT_PARAM_PREFIX = "mx";
 
-    /**
-     * Builds the PF-907 batch update that sets {@code merchant_id} for many rows in one statement.
-     * Each row only changes when it is still merchant-less, not deleted and owned by the user, so
-     * a merchant set by a concurrent edit is never overwritten. Only generated parameter names
-     * ({@code :tx0}/{@code :mx0}, ...) are placed in the sql text; the values are bound separately.
-     *
-     * @param pairCount how many (transaction id, merchant id) pairs to generate; must be at least 1
-     * @return the update sql
-     */
     public static String assignMerchantsChunk(int pairCount) {
         String pairs = IntStream.range(0, pairCount)
                 .mapToObj(i -> "(cast(:" + ASSIGN_ID_PARAM_PREFIX + i + " as bigint), cast(:"
@@ -229,11 +178,6 @@ public final class TransactionQueries {
                 + " and transactions.account_id in (select id from accounts where user_id = :userId)";
     }
 
-    /**
-     * PF-920 overwrite of the category on chosen transactions, in one statement. A row changes only
-     * if it is owned by the user and not deleted; unlike {@link #assignMerchantsChunk} it does not
-     * require the row to be uncategorized, because the user chose these rows after seeing a preview.
-     */
     // language=SQL
     public static final String OVERWRITE_CATEGORY = """
             update transactions
@@ -243,11 +187,6 @@ public final class TransactionQueries {
               and account_id in (select id from accounts where user_id = :userId)
             """;
 
-    /**
-     * PF-921 overwrite of the merchant on chosen transactions, in one statement. A row changes only
-     * if it is owned by the user and not deleted; unlike {@link #assignMerchantsChunk} it does not
-     * require the row to be merchant-less, because the user chose these rows after seeing a preview.
-     */
     // language=SQL
     public static final String OVERWRITE_MERCHANT = """
             update transactions
@@ -257,13 +196,6 @@ public final class TransactionQueries {
               and account_id in (select id from accounts where user_id = :userId)
             """;
 
-    /**
-     * PF-922 undo of {@link #OVERWRITE_CATEGORY}: puts a previous category (possibly none) back on
-     * chosen transactions, but only on rows that still carry the category the apply set, so a row
-     * changed since is never overwritten. Scoped to the user's non-deleted transactions, and the
-     * previous category must be none or one of the user's own (PF-990: it comes from the request).
-     * Returns the ids it updated, so the undo reports only rows it really put back (PF-1007).
-     */
     // language=SQL
     public static final String RESTORE_CATEGORY = """
             update transactions
@@ -277,13 +209,6 @@ public final class TransactionQueries {
             returning id
             """;
 
-    /**
-     * PF-922 undo of {@link #OVERWRITE_MERCHANT}: puts a previous merchant (possibly none) back on
-     * chosen transactions, but only on rows that still carry the merchant the apply set, so a row
-     * changed since is never overwritten. Scoped to the user's non-deleted transactions, and the
-     * previous merchant must be none or one of the user's own (PF-990: it comes from the request).
-     * Returns the ids it updated, so the undo reports only rows it really put back (PF-1007).
-     */
     // language=SQL
     public static final String RESTORE_MERCHANT = """
             update transactions
@@ -568,11 +493,6 @@ public final class TransactionQueries {
             """;
 
     // language=SQL
-    // PF-848: selects every TRANSFER_IN transaction on a credit-card account -- the only type of
-    // row the old configureCreditCardTransactionTypeAndAmount() heuristic (fixed by PF-829) could
-    // ever have produced. Scoped to credit-card accounts specifically (not "any TRANSFER_IN"), so
-    // this never touches a genuine markAsTransfer()-confirmed transfer that might exist on some
-    // other account type.
     public static final String FIND_TRANSFER_IN_ON_CREDIT_CARD_ACCOUNTS = SELECT + ENRICHED_COLUMNS +
             FROM_TRANSACTIONS + ENRICHED_JOINS +
             WHERE_USER_OWNS_ACCOUNT +
@@ -581,9 +501,6 @@ public final class TransactionQueries {
             AND_NOT_DELETED;
 
     // language=SQL
-    // groups the user's live transaction descriptions by their light-normalized form (the key
-    // merchant_description_links.normalized_description uses), showing each group's most common raw
-    // spelling. the search and unlinked-only fragments below are appended by the repository.
     public static final String DESCRIPTIONS_GROUPED = """
             with grouped as (
                 select ${descriptionKey} as norm_key,
@@ -622,7 +539,6 @@ public final class TransactionQueries {
             " order by grouped.transaction_count desc, grouped.description limit :limit offset :offset";
 
     // language=SQL
-    // the whole list in usage order, for grouping in memory (see DescriptionGrouper)
     public static final String DESCRIPTIONS_ORDER_ALL =
             " order by grouped.transaction_count desc, grouped.description";
 }

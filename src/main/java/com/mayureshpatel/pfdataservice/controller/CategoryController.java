@@ -20,10 +20,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-/**
- * CRUD for the authenticated user's categories, which form a two-level hierarchy (parent
- * categories with optional subcategories).
- */
 @Tag(name = "Categories", description = "The authenticated user's category hierarchy")
 @RestController
 @RequestMapping("/api/v1/categories")
@@ -33,12 +29,6 @@ public class CategoryController {
     private final CategoryService categoryService;
     private final CategoryBatchService categoryBatchService;
 
-    /**
-     * Returns all categories for the authenticated user, flat (not grouped by parent).
-     *
-     * @param userDetails the authenticated user
-     * @return the user's categories
-     */
     @Operation(summary = "List categories", description = "Returns all categories for the authenticated user, flat")
     @ApiResponse(responseCode = "200", description = "Categories returned (possibly empty)")
     @GetMapping
@@ -47,12 +37,6 @@ public class CategoryController {
         return ResponseEntity.ok(categories);
     }
 
-    /**
-     * Returns only the user's top-level (parent) categories.
-     *
-     * @param userDetails the authenticated user
-     * @return the user's parent categories
-     */
     @Operation(summary = "List parent categories", description = "Returns only the user's top-level categories")
     @ApiResponse(responseCode = "200", description = "Parent categories returned (possibly empty)")
     @GetMapping("/parents")
@@ -61,12 +45,6 @@ public class CategoryController {
         return ResponseEntity.ok(categoryService.getParentCategories(userDetails.getId()));
     }
 
-    /**
-     * Returns only the user's subcategories (categories with a parent).
-     *
-     * @param userDetails the authenticated user
-     * @return the user's subcategories
-     */
     @Operation(summary = "List subcategories", description = "Returns only the user's subcategories")
     @ApiResponse(responseCode = "200", description = "Subcategories returned (possibly empty)")
     @GetMapping("/children")
@@ -75,13 +53,6 @@ public class CategoryController {
         return ResponseEntity.ok(categoryService.getChildCategories(userDetails.getId()));
     }
 
-    /**
-     * Creates a new category.
-     *
-     * @param userDetails the authenticated user
-     * @param request     the category to create
-     * @return 201 with the new category's generated id
-     */
     @Operation(summary = "Create a category", description = "Creates a new category for the authenticated user")
     @ApiResponse(responseCode = "201", description = "Category created, id returned")
     @PostMapping
@@ -91,14 +62,6 @@ public class CategoryController {
         return ResponseEntity.status(201).body(categoryService.createCategory(userDetails.getId(), request));
     }
 
-    /**
-     * Creates many categories at once (PF-897): parents with their subcategories, atomically.
-     * Names that already exist for the user are skipped and reported instead of duplicated.
-     *
-     * @param userDetails the authenticated user
-     * @param request     the parents and subcategory names to create
-     * @return 200 with the created counts and the skipped names
-     */
     @Operation(operationId = "createCategoriesBatch", summary = "Create categories in a batch",
             description = "Creates parents with their subcategories in one atomic call; existing names are skipped and reported")
     @ApiResponse(responseCode = "200", description = "Batch processed, counts and skipped names returned")
@@ -110,14 +73,6 @@ public class CategoryController {
         return ResponseEntity.ok(categoryBatchService.createBatch(userDetails.getId(), request));
     }
 
-    /**
-     * Updates an existing category. Ownership-guarded: the category's own id doesn't prove the
-     * caller owns it, so this is checked separately from authentication.
-     *
-     * @param userDetails the authenticated user
-     * @param request     the category to update, including its id
-     * @return the updated category's id
-     */
     @Operation(summary = "Update a category", description = "Updates a category owned by the authenticated user")
     @ApiResponse(responseCode = "200", description = "Category updated, id returned")
     @ApiResponse(responseCode = "403", description = "Forbidden -- the authenticated user does not own this category")
@@ -129,13 +84,6 @@ public class CategoryController {
         return ResponseEntity.ok(categoryService.updateCategory(userDetails.getId(), request));
     }
 
-    /**
-     * Deletes a category by id. Ownership-guarded the same way as {@link #updateCategory}.
-     *
-     * @param userDetails the authenticated user
-     * @param id          the category id to delete
-     * @return the number of rows deleted
-     */
     @Operation(summary = "Delete a category", description = "Deletes a category owned by the authenticated user")
     @ApiResponse(responseCode = "200", description = "Rows-deleted count returned")
     @ApiResponse(responseCode = "403", description = "Forbidden -- the authenticated user does not own this category")

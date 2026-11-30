@@ -10,10 +10,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/**
- * JDBC-backed persistence for the recurring patterns a user dismissed (PF-884). Every query is
- * scoped to the owning user in SQL itself.
- */
 @Repository
 @RequiredArgsConstructor
 public class DismissedPatternRepository {
@@ -45,10 +41,6 @@ public class DismissedPatternRepository {
 
     private final JdbcClient jdbcClient;
 
-    /**
-     * @param userId the owning user's id
-     * @return the user's dismissals, newest first
-     */
     public List<DismissedPatternDto> findByUserId(Long userId) {
         return jdbcClient.sql(FIND_BY_USER_ID)
                 .param(SqlParams.USER_ID, userId)
@@ -60,22 +52,10 @@ public class DismissedPatternRepository {
                 .list();
     }
 
-    /**
-     * @param userId the owning user's id
-     * @return the folded keys of every pattern the user dismissed
-     */
     public Set<String> findKeysByUserId(Long userId) {
         return new HashSet<>(findByUserId(userId).stream().map(DismissedPatternDto::patternKey).toList());
     }
 
-    /**
-     * Records a dismissal; dismissing the same key again keeps one row (and refreshes its name).
-     *
-     * @param userId     the owning user's id
-     * @param patternKey the folded pattern key
-     * @param name       the detected name as shown to the user
-     * @return the dismissal id
-     */
     public Long insert(Long userId, String patternKey, String name) {
         return jdbcClient.sql(UPSERT)
                 .param(SqlParams.USER_ID, userId)
@@ -85,11 +65,6 @@ public class DismissedPatternRepository {
                 .single();
     }
 
-    /**
-     * @param id     the dismissal id
-     * @param userId the owning user's id
-     * @return the number of rows deleted (0 when the dismissal is not the user's)
-     */
     public int deleteByIdAndUserId(Long id, Long userId) {
         return jdbcClient.sql(DELETE_BY_ID_AND_USER_ID)
                 .param("id", id)

@@ -34,11 +34,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * Unit tests for {@link AccountController}.
- * This class serves as a gold standard for controller unit testing,
- * demonstrating best practices for MockMvc, security context, and validation testing.
- */
 @DisplayName("AccountController Unit Tests")
 @WithCustomMockUser(id = BaseControllerTest.USER_ID)
 class AccountControllerTest extends BaseControllerTest {
@@ -53,7 +48,6 @@ class AccountControllerTest extends BaseControllerTest {
         @ValueSource(strings = {"/api/v1/accounts", "/api/accounts"})
         @DisplayName("GET should return list of accounts for both URL versions")
         void getAccounts_shouldReturnListOfAccounts(String url) throws Exception {
-            // arrange
             AccountDto accountDto = new AccountDto(
                     ACCOUNT_ID,
                     null,
@@ -66,7 +60,6 @@ class AccountControllerTest extends BaseControllerTest {
 
             when(accountService.getAllAccountsByUserId(USER_ID)).thenReturn(List.of(accountDto));
 
-            // act & assert
             mockMvc.perform(get(url))
                     .andExpect(status().isOk())
                     .andExpect(content().contentType(MediaType.APPLICATION_JSON))
@@ -82,10 +75,8 @@ class AccountControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("GET should return empty list when no accounts exist")
         void getAccounts_shouldReturnEmptyList() throws Exception {
-            // arrange
             when(accountService.getAllAccountsByUserId(USER_ID)).thenReturn(Collections.emptyList());
 
-            // act & assert
             mockMvc.perform(get("/api/v1/accounts"))
                     .andExpect(status().isOk())
                     .andExpect(content().contentType(MediaType.APPLICATION_JSON))
@@ -102,7 +93,6 @@ class AccountControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST should create a new account and return its ID")
         void createAccount_shouldCreateNewAccount() throws Exception {
-            // arrange
             AccountCreateRequest request = AccountCreateRequest.builder()
                     .userId(USER_ID)
                     .name("Savings")
@@ -114,7 +104,6 @@ class AccountControllerTest extends BaseControllerTest {
 
             when(accountService.createAccount(eq(USER_ID), any(AccountCreateRequest.class))).thenReturn(ACCOUNT_ID.intValue());
 
-            // act & assert
             mockMvc.perform(post("/api/v1/accounts")
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -128,7 +117,6 @@ class AccountControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST should return 400 Bad Request when validation fails")
         void createAccount_shouldReturn400WhenValidationFails() throws Exception {
-            // arrange - invalid request (blank name, invalid currency)
             AccountCreateRequest request = AccountCreateRequest.builder()
                     .userId(USER_ID)
                     .name("")
@@ -137,7 +125,6 @@ class AccountControllerTest extends BaseControllerTest {
                     .currencyCode("INVALID")
                     .build();
 
-            // act & assert
             mockMvc.perform(post("/api/v1/accounts")
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -157,9 +144,8 @@ class AccountControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("PUT should update the account and return 1 (ID is in the body, not path)")
         void updateAccount_shouldUpdateAccount() throws Exception {
-            // arrange
             AccountUpdateRequest request = AccountUpdateRequest.builder()
-                    .id(ACCOUNT_ID) // ID is part of the request object
+                    .id(ACCOUNT_ID)
                     .name("Updated Savings")
                     .type("SAVINGS")
                     .currencyCode("USD")
@@ -169,8 +155,7 @@ class AccountControllerTest extends BaseControllerTest {
 
             when(accountService.updateAccount(eq(USER_ID), any(AccountUpdateRequest.class))).thenReturn(1);
 
-            // act & assert
-            mockMvc.perform(put("/api/v1/accounts") // No ID in path
+            mockMvc.perform(put("/api/v1/accounts")
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
@@ -188,7 +173,6 @@ class AccountControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("DELETE should remove the account and return 204 No Content")
         void deleteAccount_shouldDeleteAccount() throws Exception {
-            // act & assert
             mockMvc.perform(delete("/api/v1/accounts/{id}", ACCOUNT_ID)
                             .with(csrf()))
                     .andExpect(status().isNoContent());
@@ -204,11 +188,9 @@ class AccountControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("GET should return 500 Internal Server Error when service throws an unhandled exception")
         void getAccounts_shouldReturn500WhenServiceFails() throws Exception {
-            // arrange
             when(accountService.getAllAccountsByUserId(USER_ID))
                     .thenThrow(new RuntimeException("Database connection failure"));
 
-            // act & assert
             mockMvc.perform(get("/api/v1/accounts"))
                     .andExpect(status().isInternalServerError())
                     .andExpect(jsonPath("$.title").value("Internal Server Error"))
@@ -219,11 +201,9 @@ class AccountControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("DELETE should return 404 Not Found when account does not exist")
         void deleteAccount_shouldReturn404WhenNotFound() throws Exception {
-            // arrange
             when(accountService.deleteAccount(USER_ID, ACCOUNT_ID))
                     .thenThrow(new ResourceNotFoundException("Account with ID " + ACCOUNT_ID + " not found"));
 
-            // act & assert
             mockMvc.perform(delete("/api/v1/accounts/{id}", ACCOUNT_ID)
                             .with(csrf()))
                     .andExpect(status().isNotFound())
@@ -234,7 +214,6 @@ class AccountControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("PUT should return 403 Forbidden when user does not own the account")
         void updateAccount_shouldReturn403WhenAccessDenied() throws Exception {
-            // arrange
             AccountUpdateRequest request = AccountUpdateRequest.builder()
                     .id(ACCOUNT_ID)
                     .name("Unauthorized Update")
@@ -246,7 +225,6 @@ class AccountControllerTest extends BaseControllerTest {
             when(accountService.updateAccount(eq(USER_ID), any(AccountUpdateRequest.class)))
                     .thenThrow(new AccessDeniedException("You do not have permission to access this resource."));
 
-            // act & assert
             mockMvc.perform(put("/api/v1/accounts")
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)

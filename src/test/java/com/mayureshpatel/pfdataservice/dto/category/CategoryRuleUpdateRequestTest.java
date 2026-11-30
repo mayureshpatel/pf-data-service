@@ -13,7 +13,6 @@ import java.util.stream.IntStream;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Verifies {@link CategoryRuleUpdateRequest}'s jakarta bean-validation constraints pass on a fully valid request and fail correctly per-field, one {@code @Nested} class per field below. */
 @DisplayName("CategoryRuleUpdateRequest Validation Tests")
 class CategoryRuleUpdateRequestTest extends ValidatorTestBase {
 
@@ -33,7 +32,6 @@ class CategoryRuleUpdateRequestTest extends ValidatorTestBase {
         assertTrue(violations.isEmpty(), "Should have no violations");
     }
 
-    /** {@code id} must be non-null and positive. */
     @Nested
     @DisplayName("Field: id")
     class IdValidationTests {
@@ -64,7 +62,6 @@ class CategoryRuleUpdateRequestTest extends ValidatorTestBase {
         }
     }
 
-    /** {@code categoryId} must be non-null and positive. */
     @Nested
     @DisplayName("Field: categoryId")
     class CategoryIdValidationTests {
@@ -95,25 +92,20 @@ class CategoryRuleUpdateRequestTest extends ValidatorTestBase {
         }
     }
 
-    /** {@code keywords} (a PF-315 multi-keyword rule change) must be non-empty, and each individual keyword in the list must be non-blank and no more than 255 characters. */
     @Nested
     @DisplayName("Field: keywords (PF-315)")
     class KeywordsValidationTests {
-        /** At most 20 keywords are accepted (PF-911): 20 passes, 21 fails with the same message the form uses. */
         @Test
         @DisplayName("should allow exactly 20 keywords and fail with 21")
         void shouldCapKeywordsAtTwenty() {
-            // arrange
             List<String> twenty = IntStream.rangeClosed(1, 20).mapToObj(i -> "KW" + i).toList();
             List<String> twentyOne = IntStream.rangeClosed(1, 21).mapToObj(i -> "KW" + i).toList();
             CategoryRuleUpdateRequest valid = CategoryRuleUpdateRequest.builder().categoryId(1L).id(1L).keywords(twenty).build();
             CategoryRuleUpdateRequest tooMany = valid.toBuilder().keywords(twentyOne).build();
 
-            // act
             Set<ConstraintViolation<CategoryRuleUpdateRequest>> atLimit = validator().validate(valid);
             Set<ConstraintViolation<CategoryRuleUpdateRequest>> overLimit = validator().validate(tooMany);
 
-            // assert & verify
             assertTrue(atLimit.isEmpty());
             assertTrue(overLimit.stream().anyMatch(v -> "A rule can have at most 20 keywords.".equals(v.getMessage())));
         }
@@ -158,7 +150,6 @@ class CategoryRuleUpdateRequestTest extends ValidatorTestBase {
         }
     }
 
-    /** {@code priority} must be zero or positive. */
     @Nested
     @DisplayName("Field: priority")
     class PriorityValidationTests {
@@ -177,7 +168,6 @@ class CategoryRuleUpdateRequestTest extends ValidatorTestBase {
         }
     }
 
-    /** {@code minAmount}/{@code maxAmount} (a PF-314 amount-range rule filter) are both optional -- a null pair means no range is set -- but each must be zero or positive when present. */
     @Nested
     @DisplayName("Field: minAmount / maxAmount (PF-314)")
     class AmountRangeValidationTests {

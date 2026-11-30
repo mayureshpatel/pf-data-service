@@ -18,7 +18,6 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 
-/** Verifies {@code UniversalCsvParser}'s header-pattern-matching parser -- the fallback used when no bank-specific parser applies -- across column identification, record parsing, edge cases, and resource cleanup, one {@code @Nested} class per concern below. */
 @DisplayName("UniversalCsvParser Unit Tests")
 class UniversalCsvParserTest {
 
@@ -32,12 +31,6 @@ class UniversalCsvParserTest {
         assertEquals(BankName.UNIVERSAL, parser.getBankName());
     }
 
-    /**
-     * {@code identifyColumns} matches a range of real-world header spellings via regex rather than
-     * exact names (e.g. {@code "Trans Date"}, {@code "Memo"}, {@code "Debit($)"}), falls back to a
-     * Post Date header when no plain Date column exists, and throws when a genuinely required
-     * column (Date or Description) is missing entirely.
-     */
     @Nested
     @DisplayName("identifyColumns")
     class IdentifyColumnsTests {
@@ -103,12 +96,6 @@ class UniversalCsvParserTest {
         }
     }
 
-    /**
-     * {@code parseRecord} handles both a split Debit/Credit pair and a single signed Amount
-     * column, several date formats, and -- a PF-822 regression -- stores a genuinely zero-amount
-     * row as a real $0.00 INCOME transaction rather than silently dropping it as a presumed
-     * pending/auth-hold artifact, matching every other parser in this codebase.
-     */
     @Nested
     @DisplayName("parseRecord logic")
     class ParseRecordTests {
@@ -172,15 +159,6 @@ class UniversalCsvParserTest {
         }
     }
 
-    /**
-     * A malformed or unrecognized-format amount throws {@link
-     * com.mayureshpatel.pfdataservice.exception.CsvParsingException}; a Debit-only or Credit-only
-     * column mapping still resolves to EXPENSE/INCOME correctly; and when a Debit/Credit pair is
-     * present but exactly one side is zero, the non-zero side wins -- except when both sides are
-     * genuinely zero (a PF-817 boundary), where neither's {@code compareTo(ZERO) > 0} check ever
-     * fires and the amount is left at its unscaled {@code BigDecimal.ZERO} initial value rather
-     * than either column's own scale, defaulting to EXPENSE.
-     */
     @Nested
     @DisplayName("edge cases and errors")
     class EdgeCaseTests {
@@ -267,15 +245,6 @@ class UniversalCsvParserTest {
         }
     }
 
-    /**
-     * PF-817: {@code parseAmount} is called directly here rather than through {@link
-     * UniversalCsvParser#parse}, because a genuine null argument is unreachable from that public
-     * entry point (a missing CSV field always arrives as ""), and real whitespace never survives to
-     * reach it either (the CSVFormat used by {@code parse} already trims every field). Testing
-     * through the public API could only ever exercise the blank-string half of the guard with an
-     * empty string, never a true null or a whitespace-only value -- so the two sides of the OR
-     * couldn't be shown independently necessary.
-     */
     @Nested
     @DisplayName("parseAmount direct boundary tests")
     class ParseAmountDirectTests {
@@ -310,7 +279,6 @@ class UniversalCsvParserTest {
         }
     }
 
-    /** A PF-817 regression: the underlying CSV parser and reader are closed both after a normal successful parse and when column identification fails before any row is read -- verified by spying on the input stream and asserting {@code close()} was called in either case. */
     @Nested
     @DisplayName("CSV resource cleanup (PF-817)")
     class ResourceCleanupTests {
@@ -331,7 +299,7 @@ class UniversalCsvParserTest {
         @DisplayName("should close the reader even when column identification fails before any "
                 + "row is parsed")
         void shouldCloseReaderWhenColumnIdentificationFails() throws IOException {
-            String csv = "Description,Amount\nTest,100.00"; // missing required Date column
+            String csv = "Description,Amount\nTest,100.00";
             ByteArrayInputStream spyStream = spy(new ByteArrayInputStream(csv.getBytes()));
 
             assertThrows(RuntimeException.class, () -> parser.parse(1L, spyStream));

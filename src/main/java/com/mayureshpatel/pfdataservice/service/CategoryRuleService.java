@@ -31,11 +31,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-/**
- * CRUD for keyword-based auto-categorization rules, plus {@link #previewApply} and
- * {@link #applyRules} for running the current rule set against a user's uncategorized
- * transactions. Delegates the actual matching logic to {@link TransactionCategorizer}.
- */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -47,25 +42,12 @@ public class CategoryRuleService {
     private final TransactionCategorizer categorizer;
     private final CategoryRepository categoryRepository;
 
-    /**
-     * Get all category rules for a user
-     *
-     * @param userId the user id
-     * @return the list of {@link CategoryRuleDto}
-     */
     public List<CategoryRuleDto> getRules(Long userId) {
         return categoryRuleRepository.findByUserId(userId).stream()
                 .map(CategoryRuleDtoMapper::toDto)
                 .toList();
     }
 
-    /**
-     * Create a new category rule for a user
-     *
-     * @param userId  the user id
-     * @param request the category rule create request
-     * @return the newly created rule's generated id
-     */
     @Transactional
     public Long createRule(Long userId, CategoryRuleCreateRequest request) {
         User user = userRepository.findById(userId)
@@ -92,13 +74,6 @@ public class CategoryRuleService {
         return categoryRuleRepository.insertAndReturnId(rule);
     }
 
-    /**
-     * Update an existing category rule for a user
-     *
-     * @param userId  the user id
-     * @param request the updated category rule request
-     * @return the updated {@link CategoryRuleDto}
-     */
     @Transactional
     public int updateRule(Long userId, CategoryRuleUpdateRequest request) {
         CategoryRule rule = categoryRuleRepository.findById(request.getId())
@@ -128,12 +103,6 @@ public class CategoryRuleService {
         return categoryRuleRepository.update(updatedRule);
     }
 
-    /**
-     * Delete an existing category rule for a user
-     *
-     * @param userId the user id
-     * @param ruleId the rule id to delete
-     */
     @Transactional
     public void deleteRule(Long userId, Long ruleId) {
         CategoryRule rule = categoryRuleRepository.findById(ruleId)
@@ -146,13 +115,6 @@ public class CategoryRuleService {
         categoryRuleRepository.deleteById(ruleId, userId);
     }
 
-    /**
-     * Previews which currently-uncategorized transactions would be recategorized if the user's
-     * rule set were applied, without changing anything.
-     *
-     * @param userId the user id
-     * @return the transactions that would change, and what category they'd get
-     */
     public List<RuleChangePreviewDto> previewApply(Long userId) {
         List<CategoryRule> rules = categoryRuleRepository.findByUserId(userId);
         List<Category> categories = categoryRepository.findByUserId(userId);
@@ -190,13 +152,6 @@ public class CategoryRuleService {
         return previews;
     }
 
-    /**
-     * Applies the user's rule set to their currently-uncategorized transactions, assigning a
-     * category to each one a rule matches.
-     *
-     * @param userId the user id
-     * @return the number of transactions recategorized
-     */
     @Transactional
     public int applyRules(Long userId) {
         List<CategoryRule> rules = this.categoryRuleRepository.findByUserId(userId);
@@ -237,23 +192,6 @@ public class CategoryRuleService {
         return toUpdate.size();
     }
 
-    /**
-     * PF-920: creates a category rule and applies it, in one all-or-nothing step, to the
-     * transactions the user chose, overwriting any category they have. Only the chosen
-     * transactions change (never anything else), transfers are skipped and reported because rules
-     * never apply to them, and a transaction that already has the rule's category is left alone.
-     * Every transaction that did change is returned with its previous category so the change can be
-     * undone. Settings "Apply rules" and import are untouched: they still only fill blanks.
-     *
-     * <p>Everything is checked before the first write (every chosen id must be the user's, the
-     * category must be theirs), and the whole method is one transaction, so a failure part-way,
-     * after the rule was saved, rolls the rule back too.
-     *
-     * @param userId  the user id
-     * @param request the rule to create and the chosen transaction ids
-     * @return the new rule id, the changed transactions with their previous categories, and the skipped ids
-     * @throws AccessDeniedException if a chosen transaction or the category is not the user's
-     */
     @Transactional
     public CategoryRuleApplyResultDto createAndApply(Long userId, CategoryRuleApplyRequest request) {
         List<Long> ids = request.transactionIds().stream().distinct().toList();
@@ -286,7 +224,6 @@ public class CategoryRuleService {
         return new CategoryRuleApplyResultDto(ruleId, categoryId, changes, skipped);
     }
 
-    /** True for the transfer types, which rules never categorize. */
     private static boolean isTransferType(TransactionType type) {
         return type == TransactionType.TRANSFER
                 || type == TransactionType.TRANSFER_IN

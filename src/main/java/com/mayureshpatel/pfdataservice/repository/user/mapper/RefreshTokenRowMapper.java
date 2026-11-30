@@ -9,7 +9,6 @@ import org.springframework.stereotype.Component;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
-/** Maps a {@code refresh_tokens} row directly to a {@link RefreshToken}; the table has no audit columns. */
 @Component
 public class RefreshTokenRowMapper extends JdbcMapperUtils implements RowMapper<RefreshToken> {
 

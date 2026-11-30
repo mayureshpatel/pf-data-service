@@ -10,21 +10,6 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.util.List;
 
-/**
- * A draft merchant rule to preview (PF-905): the same matching fields and per-field validation as
- * the category preview request, plus an optional target merchant that is only used to name it in
- * the output. The keyword list may be empty (the form has no keyword yet, so the preview is simply
- * empty) but is capped at {@value MatchableRule#MAX_KEYWORDS}, because the candidate query ignores keywords past
- * that and a silently partial preview would mislead.
- *
- * @param ruleId     the id of the saved rule being edited, or null for a new rule
- * @param keywords   the draft's keywords; may be empty
- * @param matchType  how the keywords combine, defaults to {@code OR}
- * @param priority   the draft's priority, defaults to 0
- * @param minAmount  optional lower bound on the absolute amount
- * @param maxAmount  optional upper bound on the absolute amount
- * @param merchantId optional target merchant, validated as the caller's own and used only for its name
- */
 public record MerchantRuleMatchPreviewRequest(
         Long ruleId,
 

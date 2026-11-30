@@ -12,11 +12,6 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 
-/**
- * Turns the explorer's inclusive date range into the half-open UTC windows its queries use, and works
- * out the earlier period to compare with. A period still in progress is clamped to today, and the
- * comparison covers the same number of days, so a partial year is never set against a full one.
- */
 @NoArgsConstructor(access = lombok.AccessLevel.PRIVATE)
 public final class ExploreRanges {
 
@@ -24,43 +19,13 @@ public final class ExploreRanges {
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("MMM d", Locale.US);
     private static final DateTimeFormatter DAY_WITH_YEAR = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US);
 
-    /**
-     * The windows the explorer queries.
-     *
-     * @param current         the shown period (clamped to today when it is still in progress)
-     * @param comparison      the earlier period to compare with, or null
-     * @param comparisonLabel a readable description of the comparison with its real dates, or null
-     * @param inProgress      whether the requested range runs past today
-     */
     public record ResolvedRanges(DateWindow current, DateWindow comparison, String comparisonLabel, boolean inProgress) {
     }
 
-    /**
-     * Resolves the windows for a range, comparing by days.
-     *
-     * @param startDate the first day, inclusive
-     * @param endDate   the last day, inclusive
-     * @param compare   which earlier period to compare with
-     * @param today     the current date (a parameter so tests control it)
-     * @return the current and comparison windows
-     */
     public static ResolvedRanges resolve(LocalDate startDate, LocalDate endDate, ExploreCompare compare, LocalDate today) {
         return resolve(startDate, endDate, compare, today, null);
     }
 
-    /**
-     * Resolves the windows for a range. When the results are bucketed by month or week, the comparison
-     * shifts by whole calendar units (the previous period by as many months or weeks as the range spans,
-     * same days last year by a year or 52 weeks), so each bucket is compared with a whole bucket on the same
-     * boundaries rather than with a slice of two.
-     *
-     * @param startDate the first day, inclusive
-     * @param endDate   the last day, inclusive
-     * @param compare   which earlier period to compare with
-     * @param today     the current date (a parameter so tests control it)
-     * @param unit      the bucket size ({@code MONTH} or {@code WEEK}); anything else compares by days
-     * @return the current and comparison windows
-     */
     public static ResolvedRanges resolve(LocalDate startDate, LocalDate endDate, ExploreCompare compare, LocalDate today, ExploreGroupBy unit) {
         boolean inProgress = endDate.isAfter(today);
         LocalDate lastDay = inProgress ? today : endDate;

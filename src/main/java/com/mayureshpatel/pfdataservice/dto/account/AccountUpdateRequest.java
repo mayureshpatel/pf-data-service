@@ -13,12 +13,6 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.ToString;
 
-/**
- * The request payload for updating an existing {@code Account}'s editable fields (name, type,
- * currency, bank). {@code currentBalance} is deliberately absent -- balance is only ever changed
- * via transactions or {@link com.mayureshpatel.pfdataservice.dto.account.AccountReconcileRequest
- * reconciliation}, never a direct field edit.
- */
 @Getter
 @Builder(toBuilder = true)
 @ToString
@@ -43,7 +37,6 @@ public class AccountUpdateRequest {
     @Size(max = 50, message = "Bank name must be less than 50 characters.")
     private final String bankName;
 
-    /** {@code DERIVED} or {@code MANUAL}; null means the default (DERIVED on create, unchanged on update). */
     @Pattern(regexp = "DERIVED|MANUAL", message = "Balance mode must be DERIVED or MANUAL.")
     private final String balanceMode;
 
@@ -51,11 +44,6 @@ public class AccountUpdateRequest {
     @Positive(message = "Version must be a positive number.")
     private final Long version;
 
-    /**
-     * Returns the domain object representation of this request.
-     *
-     * @return the domain object representation of this request.
-     */
     public Account toDomain() {
         Account.AccountBuilder builder = Account.builder()
                 .id(id)
@@ -64,7 +52,6 @@ public class AccountUpdateRequest {
                 .currency(Currency.builder().code(currencyCode).build())
                 .bankCode(bankName)
                 .version(version);
-        // null means "unchanged", so only set the mode when given (keeps the builder default)
         if (balanceMode != null) {
             builder.balanceMode(BalanceMode.valueOf(balanceMode));
         }

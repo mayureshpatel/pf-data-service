@@ -21,15 +21,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
-/**
- * Parser for Discover credit card CSV exports. Handles two formats: the current one
- * ({@code Trans. Date}, {@code Description}, {@code Amount}) and the legacy, pre-July-2022 one
- * ({@code Trans. Date}, {@code Description}, {@code Debit}, {@code Credit}) that Discover's export
- * used before switching to a single signed {@code Amount} column -- see PF-198. A malformed row is
- * collected as an error rather than failing immediately, so the whole file's errors can be
- * reported together; if any row fails, the whole parse throws rather than returning a partial
- * result.
- */
 @Component
 @Slf4j
 public class DiscoverCsvParser implements TransactionParser {
@@ -53,25 +44,16 @@ public class DiscoverCsvParser implements TransactionParser {
             .setIgnoreSurroundingSpaces(true)
             .get();
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public BankName getBankName() {
         return BankName.DISCOVER;
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public boolean isCreditCard() {
         return true;
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public Stream<Transaction> parse(Long accountId, InputStream inputStream) {
         BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
@@ -90,18 +72,9 @@ public class DiscoverCsvParser implements TransactionParser {
         }
     }
 
-    /**
-     * A parsed file's successfully-mapped transactions alongside any per-row errors (PF-809:
-     * extracted from {@link #parse}) -- collected together rather than thrown immediately, so a
-     * malformed row doesn't prevent every other row's error from also being reported.
-     */
     private record ParseOutcome(List<Transaction> transactions, List<String> errors) {
     }
 
-    /**
-     * Parses every valid record, collecting rather than failing on the first per-row error
-     * (PF-809: extracted from {@link #parse}).
-     */
     private ParseOutcome parseRecords(CSVParser csvParser) {
         List<Transaction> transactions = new ArrayList<>();
         List<String> errors = new ArrayList<>();
@@ -119,12 +92,6 @@ public class DiscoverCsvParser implements TransactionParser {
         return new ParseOutcome(transactions, errors);
     }
 
-    /**
-     * Parses a CSV record into a Transaction object.
-     *
-     * @param csvRecord the CSV record to parse
-     * @return the parsed Transaction
-     */
     private Transaction parseTransaction(CSVRecord csvRecord) {
         Transaction transaction = Transaction.builder()
                 .transactionDate(parseDate(csvRecord.get(HEADER_DATE), DATE_FORMATTER))
@@ -139,15 +106,6 @@ public class DiscoverCsvParser implements TransactionParser {
         return transaction;
     }
 
-    /**
-     * Resolves the net amount for the legacy, pre-July-2022 export format, which splits the
-     * amount into separate {@code Debit}/{@code Credit} columns instead of one signed
-     * {@code Amount} column -- see PF-198. Mirrors {@code CapitalOneCsvParser}'s and
-     * {@code SynovusCsvParser}'s existing two-column handling.
-     *
-     * @param csvRecord the CSV record to parse
-     * @return the net amount (debit minus credit)
-     */
     private BigDecimal parseLegacyDebitCreditAmount(CSVRecord csvRecord) {
         BigDecimal debit = parseAmount(csvRecord, HEADER_DEBIT);
         BigDecimal credit = parseAmount(csvRecord, HEADER_CREDIT);

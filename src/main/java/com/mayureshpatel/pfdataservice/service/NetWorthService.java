@@ -25,12 +25,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Builds the Reports net worth view: month-end totals of assets and debts, the groups (account types or
- * accounts) with their series, the cards' figures, what moved net worth, and an optional comparison. All
- * balances come from {@link NetWorthBalances} over each account's current balance and its monthly net flows,
- * so the latest point always equals the Accounts page. Everything is read-only and owner-scoped.
- */
 @Service
 @RequiredArgsConstructor
 public class NetWorthService {
@@ -40,7 +34,6 @@ public class NetWorthService {
     private final AccountRepository accountRepository;
     private final NetWorthRepository netWorthRepository;
 
-    /** The window a comparison looks at. */
     private record CompareWindow(String label, LocalDate start, LocalDate end) {
 
         LocalDate monthEnd() {
@@ -48,21 +41,6 @@ public class NetWorthService {
         }
     }
 
-    /**
-     * Builds the breakdown.
-     *
-     * @param userId     the authenticated user
-     * @param startDate  any date in the first month of the range
-     * @param endDate    any date in the last month of the range
-     * @param groupBy    group by account type or by account
-     * @param accountIds restrict to these accounts, or empty for all
-     * @param typeCode   restrict to one account type (a drill), or null for all
-     * @param compare    which earlier window to compare with
-     * @param asOf       the month the summary and the groups' balances are taken at, or null for the last month
-     * @param today      today's date; a month end on or after it takes each account's current balance
-     * @return the whole view in one response
-     * @throws IllegalArgumentException for a reversed range, an unknown type, or an {@code asOf} outside the range
-     */
     public NetWorthBreakdownDto breakdown(Long userId, LocalDate startDate, LocalDate endDate, NetWorthGroupBy groupBy,
                                           List<Long> accountIds, String typeCode, NetWorthCompare compare,
                                           YearMonth asOf, LocalDate today) {
@@ -102,7 +80,6 @@ public class NetWorthService {
         return month;
     }
 
-    /** Reads every account's monthly flows from the earliest month any balance needs (the range, or just after the comparison). */
     private Map<Long, Map<YearMonth, BigDecimal>> flows(Long userId, List<Account> included, CompareWindow window, YearMonth firstMonth) {
         if (included.isEmpty()) {
             return Map.of();

@@ -15,15 +15,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * PF-893: pins two behaviours of {@code GET /api/v1/transactions/descriptions} against the real
- * security filter chain and a real PostgreSQL: the endpoint is never public (the project has no
- * custom authentication entry point, so spring security answers a missing credential with 403, not
- * 401), and a description link recorded for either spelling of a description -- as typed on the
- * transaction or already folded -- marks the grouped row as linked, while another user's link on
- * the same text is never used. Links are recorded through {@link MerchantService} so the stored
- * key is exactly what production writes.
- */
 @AutoConfigureMockMvc
 class TransactionDescriptionsIntegrationTest extends BaseIntegrationTest {
 
@@ -40,9 +31,7 @@ class TransactionDescriptionsIntegrationTest extends BaseIntegrationTest {
     @Test
     @DisplayName("GET /descriptions should reject a request with no credentials (403, since no entry point makes it 401)")
     void getDescriptions_withoutCredentials_isRejected() throws Exception {
-        // arrange -- no authenticated principal and no bearer token
 
-        // act & assert & verify
         mockMvc.perform(get(URL).param(PARAM_SEARCH, SEARCH))
                 .andExpect(status().isForbidden());
     }
@@ -57,10 +46,8 @@ class TransactionDescriptionsIntegrationTest extends BaseIntegrationTest {
             "INSERT INTO transactions (account_id, amount, date, description, type) VALUES (9931, 10.00, NOW(), 'PF893 KROGER  #12 ', 'EXPENSE'), (9931, 10.00, NOW(), 'pf893 kroger #12', 'EXPENSE'), (9931, 10.00, NOW(), 'PF893 Other', 'EXPENSE');"
     })
     void getDescriptions_linkRecordedForRawSpelling_marksGroupedRowLinked() throws Exception {
-        // arrange -- the link is recorded with the odd case and spacing exactly as typed
         merchantService.recordDescriptionLink(9931L, 9931L, "PF893 KROGER  #12 ");
 
-        // act & assert & verify
         mockMvc.perform(get(URL).param(PARAM_SEARCH, SEARCH))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(2)))
@@ -81,10 +68,8 @@ class TransactionDescriptionsIntegrationTest extends BaseIntegrationTest {
             "INSERT INTO transactions (account_id, amount, date, description, type) VALUES (9932, 10.00, NOW(), 'PF893 KROGER  #12 ', 'EXPENSE'), (9932, 10.00, NOW(), 'Pf893 Kroger #12', 'EXPENSE');"
     })
     void getDescriptions_linkRecordedForFoldedSpelling_marksGroupedRowLinked() throws Exception {
-        // arrange -- the link is recorded with the cleaned form the grouping uses
         merchantService.recordDescriptionLink(9932L, 9932L, "pf893 kroger #12");
 
-        // act & assert & verify
         mockMvc.perform(get(URL).param(PARAM_SEARCH, SEARCH))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(1)))
@@ -104,10 +89,8 @@ class TransactionDescriptionsIntegrationTest extends BaseIntegrationTest {
             "INSERT INTO transactions (account_id, amount, date, description, type) VALUES (9933, 10.00, NOW(), 'PF893 KROGER  #12 ', 'EXPENSE');"
     })
     void getDescriptions_otherUsersLink_isNotUsed() throws Exception {
-        // arrange -- user 9934 links the same text to their own merchant; user 9933 has no link
         merchantService.recordDescriptionLink(9934L, 9934L, "PF893 KROGER  #12 ");
 
-        // act & assert & verify
         mockMvc.perform(get(URL).param(PARAM_SEARCH, SEARCH))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(1)))

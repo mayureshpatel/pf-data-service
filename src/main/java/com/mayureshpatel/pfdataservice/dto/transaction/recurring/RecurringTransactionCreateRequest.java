@@ -6,18 +6,6 @@ import lombok.Builder;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
-/**
- * The request payload for creating a new {@code RecurringTransaction} template. {@code merchantId}
- * is required here even though a real generated {@code Transaction}'s merchant can be null -- the
- * existing {@code todo} below on this same gap has not been resolved, so this documents the
- * inconsistency rather than a settled design.
- *
- * <p>a record (PF-849): a plain class with a Lombok-generated {@code isActive()} getter made
- * springdoc/Jackson's reflection-based property ordering non-deterministic across separate JVM
- * invocations. no {@code @JsonProperty} pinning is needed here -- {@code active} has no "is"
- * prefix to begin with, so the record's verbatim component-name serialization already matches
- * this endpoint's existing wire contract.
- */
 @Builder(toBuilder = true)
 public record RecurringTransactionCreateRequest(
         @NotNull(message = "User ID cannot be null.")
@@ -45,7 +33,6 @@ public record RecurringTransactionCreateRequest(
 
         boolean active,
 
-        // todo: this does not seem right, as merchant can be null in transactions
         @NotNull(message = "Merchant ID cannot be null.")
         @Positive(message = "Merchant ID must be a positive number.")
         Long merchantId) {

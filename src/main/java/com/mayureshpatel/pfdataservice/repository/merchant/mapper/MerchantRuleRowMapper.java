@@ -12,13 +12,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Set;
 
-/**
- * Maps a JDBC {@link ResultSet} row to a {@link MerchantRule}, following the same
- * prefix/{@code hasColumn}-guarded convention as
- * {@link com.mayureshpatel.pfdataservice.repository.category.mapper.CategoryRuleRowMapper}. The
- * embedded {@code merchant} and {@code user} are delegated to {@link MerchantRowMapper} and
- * {@link UserRowMapper}. The keyword set is not mapped here; the repository attaches it.
- */
 @Component
 public class MerchantRuleRowMapper extends JdbcMapperUtils implements RowMapper<MerchantRule> {
 
@@ -27,12 +20,6 @@ public class MerchantRuleRowMapper extends JdbcMapperUtils implements RowMapper<
         return mapRow(rs, "");
     }
 
-    /**
-     * @param rs     the ResultSet containing the row data
-     * @param prefix the prefix to use for column names
-     * @return the mapped rule, or null when the id column is absent or null
-     * @throws SQLException if an error occurs while accessing the ResultSet
-     */
     public static MerchantRule mapRow(ResultSet rs, String prefix) throws SQLException {
         String safePrefix = normalizePrefix(prefix);
         Set<String> availableColumns = getAvailableColumns(rs);
@@ -49,9 +36,6 @@ public class MerchantRuleRowMapper extends JdbcMapperUtils implements RowMapper<
         return builder.build();
     }
 
-    /**
-     * Every column besides {@code id} and the audit trail, each independently optional.
-     */
     private static void mapOptionalFields(MerchantRule.MerchantRuleBuilder builder, ResultSet rs, String safePrefix, Set<String> availableColumns) throws SQLException {
         if (availableColumns.contains(safePrefix + "match_type")) {
             String matchType = rs.getString(safePrefix + "match_type");

@@ -19,11 +19,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/**
- * Read-only endpoint that tells the ledger which of a page of transactions the user's saved rules
- * already cover (PF-919). Everything is scoped to the authenticated user; ids that are not theirs
- * are silently left out of the answer.
- */
 @Tag(name = "Transactions", description = "Querying, creating, updating, and deleting the authenticated user's transactions")
 @RestController
 @RequestMapping("/api/v1/transactions/rule-coverage")
@@ -31,19 +26,10 @@ import java.util.List;
 @Validated
 public class TransactionRuleCoverageController {
 
-    /** The most ids one call accepts, comfortably above the ledger's largest page size. */
     public static final int MAX_IDS = 200;
 
     private final TransactionRuleCoverageService transactionRuleCoverageService;
 
-    /**
-     * Reports, for each given transaction, whether a category rule and whether a merchant rule
-     * covers its description.
-     *
-     * @param userDetails the authenticated user
-     * @param ids         the ids of one page of transactions, at least one and at most {@value #MAX_IDS}
-     * @return one entry per transaction the user owns among the ids
-     */
     @Operation(operationId = "getTransactionRuleCoverage", summary = "Get rule coverage for a page of transactions",
             description = "Says, for each given transaction the user owns, whether a category rule and whether a merchant rule covers its description")
     @ApiResponse(responseCode = "200", description = "Coverage returned (ids the user does not own are left out)")

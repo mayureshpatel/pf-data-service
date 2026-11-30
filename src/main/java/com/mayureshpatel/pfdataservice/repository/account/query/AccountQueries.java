@@ -2,13 +2,9 @@ package com.mayureshpatel.pfdataservice.repository.account.query;
 
 import lombok.NoArgsConstructor;
 
-/** SQL query constants for {@code AccountRepository}. */
 @NoArgsConstructor(access = lombok.AccessLevel.PRIVATE)
 public final class AccountQueries {
 
-    /**
-     * Common SELECT columns for accounts with enriched metadata (type, currency).
-     */
     private static final String ENRICHED_COLUMNS = """
             select accounts.*,
                    account_types.code as account_type_code,
@@ -29,12 +25,6 @@ public final class AccountQueries {
 
     private static final String ENRICHED_SELECT = ENRICHED_COLUMNS + ENRICHED_FROM;
 
-    /**
-     * The enriched select plus, for hand-entered accounts, the net money in (contributions less
-     * transfers out and expenses, deleted rows excluded) and the newest recorded balance. The money
-     * in is one grouped aggregate joined in, not a query per account; earnings, employer
-     * contributions and every other type are deliberately left out of it.
-     */
     private static final String ENRICHED_WITH_MANUAL_FIGURES = ENRICHED_COLUMNS + """
                    , case when accounts.balance_mode = 'MANUAL' then coalesce(money_in.total, 0) end as money_in,
                    case when accounts.balance_mode = 'MANUAL' then

@@ -13,35 +13,21 @@ import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Verifies {@code AccountDtoMapper}'s static {@code toDto} mapping (in {@link ToDtoMappingTests}), plus confirms the private constructor of this static-utility-only class is instantiable via reflection, solely to satisfy coverage tooling. */
 @DisplayName("AccountDtoMapper Unit Tests")
 class AccountDtoMapperTest {
 
     @Test
     @DisplayName("Private constructor should not be accessible but can be called for coverage")
     void testPrivateConstructor() throws Exception {
-        // arrange
         Constructor<AccountDtoMapper> constructor = AccountDtoMapper.class.getDeclaredConstructor();
         assertTrue(java.lang.reflect.Modifier.isPrivate(constructor.getModifiers()));
         constructor.setAccessible(true);
 
-        // act
         AccountDtoMapper instance = constructor.newInstance();
 
-        // assert & verify
         assertNotNull(instance);
     }
 
-    /**
-     * {@code toDto} returns null for a null input, maps every field (nesting the user/type/
-     * currency/bank into their own sub-DTOs) when fully populated, and leaves each nested DTO null
-     * -- without throwing -- when its source field is null. A fixed bug: a blank (not null) bank
-     * code is treated the same as absent rather than passed to {@code BankName.fromString("")},
-     * which previously threw {@link IllegalArgumentException} and broke {@code GET /accounts} for
-     * the whole user -- every account in the list failed to map, not just the one with a blank
-     * bank, since the frontend's account-creation form sends {@code ""} rather than {@code null}
-     * when no bank is selected.
-     */
     @Nested
     @DisplayName("toDto mapping logic")
     class ToDtoMappingTests {
@@ -49,20 +35,16 @@ class AccountDtoMapperTest {
         @Test
         @DisplayName("should return null when account is null")
         void toDto_shouldReturnNullWhenAccountIsNull() {
-            // arrange
             Account account = null;
 
-            // act
             AccountDto result = AccountDtoMapper.toDto(account);
 
-            // assert & verify
             assertNull(result);
         }
 
         @Test
         @DisplayName("should map all fields when account is fully populated")
         void toDto_shouldMapAllFields() {
-            // arrange
             Account account = Account.builder()
                     .id(1L)
                     .userId(100L)
@@ -73,10 +55,8 @@ class AccountDtoMapperTest {
                     .bankCode("CAPITAL_ONE")
                     .build();
 
-            // act
             AccountDto dto = AccountDtoMapper.toDto(account);
 
-            // assert & verify
             assertNotNull(dto);
             assertEquals(account.getId(), dto.id());
             assertEquals(account.getName(), dto.name());
@@ -98,7 +78,6 @@ class AccountDtoMapperTest {
         @Test
         @DisplayName("should handle null optional fields")
         void toDto_shouldHandleNullOptionals() {
-            // arrange
             Account account = Account.builder()
                     .id(1L)
                     .name("Minimal Account")
@@ -108,10 +87,8 @@ class AccountDtoMapperTest {
                     .bankCode(null)
                     .build();
 
-            // act
             AccountDto dto = AccountDtoMapper.toDto(account);
 
-            // assert & verify
             assertNotNull(dto);
             assertEquals(account.getId(), dto.id());
             assertEquals(account.getName(), dto.name());
@@ -129,17 +106,14 @@ class AccountDtoMapperTest {
                 + " throwing IllegalArgumentException and breaking GET /accounts for the whole user "
                 + "-- every account in the list fails to map, not just the one with a blank bank")
         void toDto_shouldTreatBlankBankCodeAsAbsent() {
-            // arrange
             Account account = Account.builder()
                     .id(1L)
                     .name("No Bank Account")
                     .bankCode("")
                     .build();
 
-            // act
             AccountDto dto = AccountDtoMapper.toDto(account);
 
-            // assert & verify
             assertNotNull(dto);
             assertNull(dto.bank());
             assertNull(dto.bank());

@@ -22,13 +22,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Creates many categories in one atomic call (PF-897), so a new user can set up parents and
- * subcategories in one step. Kept apart from {@link CategoryService} to keep that class small.
- * Names that already exist for the user are skipped and reported rather than duplicated: a parent
- * that exists is reused (its subcategories are added under it, its own type, color and icon are
- * left alone). Nothing is persisted if any insert fails, because the whole call is one transaction.
- */
 @Service
 @RequiredArgsConstructor
 public class CategoryBatchService {
@@ -40,15 +33,6 @@ public class CategoryBatchService {
     private final CategoryRepository categoryRepository;
     private final UserRepository userRepository;
 
-    /**
-     * Creates the requested parents and subcategories for the user. The user's categories are
-     * loaded once, so the number of queries stays constant apart from one insert per new category.
-     *
-     * @param userId  the owning user's id, taken from the principal
-     * @param request the parents and subcategory names to create
-     * @return counts of what was created plus every skipped name with its reason
-     * @throws IllegalArgumentException if a name is too long, a parent name is blank, or a limit is exceeded
-     */
     @Transactional
     public CategoryBatchResultDto createBatch(Long userId, CategoryBatchRequest request) {
         validate(request);
@@ -63,7 +47,6 @@ public class CategoryBatchService {
                 state.createdSubs, state.skipped);
     }
 
-    /** Creates or reuses one parent, then adds its subcategories under it. */
     private void processGroup(Long userId, CategoryBatchGroup group, BatchState state) {
         String parentName = group.name().trim();
         Category parent = state.parentsByName.get(key(parentName));
@@ -74,7 +57,6 @@ public class CategoryBatchService {
             state.createdParentIds.add(parent.getId());
             state.createdParents++;
         } else {
-            // a parent created earlier in this same request is a duplicate, not a pre-existing one
             state.skip(parentName, null, state.createdParentIds.contains(parent.getId()));
         }
 
@@ -86,7 +68,6 @@ public class CategoryBatchService {
         }
     }
 
-    /** Creates one subcategory unless the parent already has (or was just given) that name. */
     private void processSub(Long userId, Category parent, String subName, Set<String> known, BatchState state) {
         String subKey = parent.getId() + "|" + key(subName);
         if (!known.add(key(subName))) {
@@ -98,7 +79,6 @@ public class CategoryBatchService {
         state.createdSubs++;
     }
 
-    /** Rejects blank parents, over-long names, unknown types and over-sized batches. */
     private void validate(CategoryBatchRequest request) {
         if (request == null || request.groups() == null || request.groups().isEmpty()) {
             throw new IllegalArgumentException("At least one category group is required.");
@@ -134,7 +114,6 @@ public class CategoryBatchService {
         }
     }
 
-    /** Splits the user's categories into top-level ones by name and sub names by parent id. */
     private void indexExisting(List<Category> existing, BatchState state) {
         for (Category category : existing) {
             if (category.isSubCategory()) {
@@ -162,12 +141,10 @@ public class CategoryBatchService {
                 .parentId(parent.getId()).build());
     }
 
-    /** Case-insensitive, trimmed comparison key for a category name. */
     private String key(String name) {
         return name.trim().toLowerCase(Locale.ROOT);
     }
 
-    /** The mutable bookkeeping of one batch run: known names, what was created and what was skipped. */
     private static final class BatchState {
         private final Map<String, Category> parentsByName = new HashMap<>();
         private final Map<Long, Set<String>> subNamesByParent = new HashMap<>();

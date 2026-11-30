@@ -15,15 +15,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-/**
- * Finds transaction pairs that look like a transfer between two of a user's own accounts: equal
- * amount, opposite type, different account, within a 3-day window; or, up to 7 days apart, when the
- * two rows also look like the same transfer (both filed under a Transfers category, or one on a credit
- * card account, whose payments often take days to post). Purely a heuristic -- it
- * suggests candidates for the user to confirm via {@code TransactionService#markAsTransfer}, it
- * doesn't mark anything itself. Only ever matches a transaction into one pair; it doesn't detect
- * a single transfer that was split across multiple transactions on the other side.
- */
 @Component
 public class TransferMatcher {
 
@@ -32,19 +23,7 @@ public class TransferMatcher {
     private static final String TRANSFERS_CATEGORY_NAME = "Transfers";
     private static final String CREDIT_CARD_ACCOUNT_TYPE_CODE = "CREDIT_CARD";
 
-    /**
-     * Finds candidate transfer pairs among a set of transactions. Each transaction is matched at
-     * most once, to the candidate closest in date to it.
-     *
-     * @param transactions the transactions to search for pairs within, any order
-     * @return the candidate transfer pairs found, with a confidence score that decreases the
-     * further apart the two transactions' dates are
-     */
     public List<TransferSuggestionDto> findMatches(List<Transaction> transactions) {
-        // the inner loop's early break below is only correct if transactions are ordered by
-        // date - it assumes daysDiff is non-decreasing as j increases. the real caller's query
-        // happens to sort that way, but nothing enforced it, so unsorted input silently dropped
-        // valid matches. sort defensively instead of relying on the caller's contract.
         List<Transaction> sorted = transactions.stream()
                 .sorted(Comparator.comparing(Transaction::getTransactionDate))
                 .toList();
@@ -61,14 +40,6 @@ public class TransferMatcher {
         return suggestions;
     }
 
-    /**
-     * Searches forward from just after {@code t1}'s own position for the transaction that pairs with it as
-     * a transfer candidate and is closest in date, marking both ids matched if found. {@code sorted} is
-     * date-ordered, so the search ends at the first gap beyond the widest window. A candidate more than
-     * 3 days away only counts when the two rows look like the same transfer (PF-938).
-     *
-     * @return the suggestion, or empty if nothing within the window matched
-     */
     private Optional<TransferSuggestionDto> findMatchForTransaction(List<Transaction> sorted, int t1Index, Transaction t1, Set<Long> matchedIds) {
         Transaction best = null;
         long bestDaysDiff = Long.MAX_VALUE;
@@ -83,7 +54,6 @@ public class TransferMatcher {
                 break;
             }
 
-            // a candidate is only ever kept if it is strictly closer than the best so far
             if (daysDiff < bestDaysDiff && isTransferMatch(t1, t2)
                     && (daysDiff <= MAX_DAYS_APART_FOR_TRANSFER_MATCH || looksLikeSameTransfer(t1, t2))) {
                 best = t2;
@@ -103,11 +73,6 @@ public class TransferMatcher {
         ));
     }
 
-    /**
-     * Whether two rows already look like the two sides of one transfer, which is what allows them to be
-     * paired across a longer gap: both are filed under a Transfers category (directly or as the parent), or
-     * at least one is on a credit card account.
-     */
     private boolean looksLikeSameTransfer(Transaction t1, Transaction t2) {
         return (inTransfersCategory(t1) && inTransfersCategory(t2))
                 || isCreditCard(t1) || isCreditCard(t2);

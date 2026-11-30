@@ -22,7 +22,6 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Importing the same Fidelity file twice must flag every row of the second pass as a duplicate. */
 @DisplayName("Fidelity import duplicate detection")
 class FidelityImportDuplicateTest {
 
@@ -65,15 +64,12 @@ class FidelityImportDuplicateTest {
     }
 
     private void assertSecondPassIsAllDuplicates(TransactionParser parser, String csv, int expectedRows) {
-        // arrange
         List<TransactionDto> firstPass = parseToDtos(parser, csv);
         DedupeResult first = detector.deduplicate(firstPass, Set.of(), account, Map.of());
         Set<String> saved = signaturesOf(firstPass);
 
-        // act
         DedupeResult second = detector.deduplicate(parseToDtos(parser, csv), saved, account, Map.of());
 
-        // assert & verify
         assertThat(first.uniqueTransactions()).hasSize(expectedRows);
         assertThat(first.duplicateCount()).isZero();
         assertThat(second.uniqueTransactions()).isEmpty();

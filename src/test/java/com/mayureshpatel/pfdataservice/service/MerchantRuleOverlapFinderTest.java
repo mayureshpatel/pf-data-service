@@ -26,13 +26,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-/**
- * Verifies {@link MerchantRuleOverlapFinder} directly (PF-1006): its early returns, each overlap
- * group kind, the reason for each {@code RuleOrdering} criterion, group ordering and the sample
- * limit. It uses the real {@link RuleMatcher} and {@link ImportMerchantResolver#firstMatchingRule}
- * so a description is resolved the way import resolves it; the resolver's repositories are mocks
- * that {@code firstMatchingRule} never reads.
- */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("MerchantRuleOverlapFinder Unit Tests")
 class MerchantRuleOverlapFinderTest {
@@ -56,7 +49,6 @@ class MerchantRuleOverlapFinderTest {
     private MerchantRuleOverlapFinder finder;
     private long nextTransactionId;
 
-    /** Builds the finder over the real matcher and resolver, and restarts transaction ids. */
     @BeforeEach
     void setUp() {
         RuleMatcher ruleMatcher = new RuleMatcher();
@@ -65,12 +57,6 @@ class MerchantRuleOverlapFinderTest {
         nextTransactionId = 100L;
     }
 
-    /**
-     * A matched transaction with a fresh id and a fixed debit amount.
-     *
-     * @param description the raw description
-     * @return the transaction
-     */
     private Transaction tx(String description) {
         return Transaction.builder()
                 .id(nextTransactionId++)
@@ -79,25 +65,10 @@ class MerchantRuleOverlapFinderTest {
                 .build();
     }
 
-    /**
-     * One matched transaction per description, in order.
-     *
-     * @param descriptions the raw descriptions
-     * @return the transactions
-     */
     private List<Transaction> txs(String... descriptions) {
         return Arrays.stream(descriptions).map(this::tx).toList();
     }
 
-    /**
-     * An OR rule for the given merchant.
-     *
-     * @param id       the rule id
-     * @param priority the rule priority
-     * @param merchant the merchant the rule points at
-     * @param keywords the rule keywords
-     * @return the rule
-     */
     private static MerchantRule rule(Long id, Integer priority, Merchant merchant, String... keywords) {
         return MerchantRule.builder()
                 .id(id)
@@ -108,7 +79,6 @@ class MerchantRuleOverlapFinderTest {
                 .build();
     }
 
-    /** The inputs that leave nothing to compare against, so no group is built. */
     @Nested
     @DisplayName("early returns")
     class EarlyReturns {
@@ -116,14 +86,11 @@ class MerchantRuleOverlapFinderTest {
         @Test
         @DisplayName("no target merchant returns no groups")
         void find_noTarget_returnsEmpty() {
-            // arrange
             MerchantRule previewed = rule(PREVIEWED_ID, 1, null, KROGER);
 
-            // act
             List<MerchantRuleOverlapDto> result = finder.find(txs(KROGER_STORE), List.of(previewed), previewed,
                     null, Map.of(KROGER_STORE, OTHER), true, LIMIT);
 
-            // assert & verify
             assertThat(result).isEmpty();
             verifyNoInteractions(merchantService, merchantRuleRepository);
         }
@@ -131,34 +98,27 @@ class MerchantRuleOverlapFinderTest {
         @Test
         @DisplayName("no links map returns no groups")
         void find_noLinks_returnsEmpty() {
-            // arrange
             MerchantRule previewed = rule(PREVIEWED_ID, 1, TARGET, KROGER);
             MerchantRule other = rule(OTHER_RULE_ID, 5, OTHER, KROGER);
 
-            // act
             List<MerchantRuleOverlapDto> result = finder.find(txs(KROGER_STORE), List.of(other, previewed), previewed,
                     TARGET, null, true, LIMIT);
 
-            // assert & verify
             assertThat(result).isEmpty();
         }
 
         @Test
         @DisplayName("no matched transactions returns no groups")
         void find_noMatchedTransactions_returnsEmpty() {
-            // arrange
             MerchantRule previewed = rule(PREVIEWED_ID, 1, TARGET, KROGER);
 
-            // act
             List<MerchantRuleOverlapDto> result = finder.find(List.of(), List.of(previewed), previewed,
                     TARGET, Map.of(), true, LIMIT);
 
-            // assert & verify
             assertThat(result).isEmpty();
         }
     }
 
-    /** Each way a matched description can meet another merchant, and the ways it does not. */
     @Nested
     @DisplayName("group kinds")
     class GroupKinds {
@@ -166,14 +126,11 @@ class MerchantRuleOverlapFinderTest {
         @Test
         @DisplayName("a link to another merchant wins with reason LINK and no rule")
         void find_linkToOtherMerchant_groupsAsOtherWinsByLink() {
-            // arrange
             MerchantRule previewed = rule(PREVIEWED_ID, 9, TARGET, KROGER);
 
-            // act
             List<MerchantRuleOverlapDto> result = finder.find(txs(KROGER_STORE, KROGER_STORE), List.of(previewed), previewed,
                     TARGET, Map.of(KROGER_STORE, OTHER), true, LIMIT);
 
-            // assert & verify
             assertThat(result).singleElement().satisfies(overlap -> {
                 assertThat(overlap.outcome()).isEqualTo(MerchantRuleOverlapOutcome.OTHER_WINS);
                 assertThat(overlap.reason()).isEqualTo(MerchantRuleOverlapReason.LINK);
@@ -189,30 +146,24 @@ class MerchantRuleOverlapFinderTest {
         @Test
         @DisplayName("a link to the target beats every rule and makes no group, even when another merchant's rule would win")
         void find_linkToTarget_makesNoGroupAndSkipsRules() {
-            // arrange
             MerchantRule previewed = rule(PREVIEWED_ID, 1, TARGET, KROGER);
             MerchantRule other = rule(OTHER_RULE_ID, 5, OTHER, KROGER);
 
-            // act
             List<MerchantRuleOverlapDto> result = finder.find(txs(KROGER_STORE), List.of(other, previewed), previewed,
                     TARGET, Map.of(KROGER_STORE, TARGET), true, LIMIT);
 
-            // assert & verify
             assertThat(result).isEmpty();
         }
 
         @Test
         @DisplayName("another merchant's higher-ranked rule wins, naming that rule")
         void find_otherMerchantRuleWins_groupsAsOtherWinsWithItsRule() {
-            // arrange
             MerchantRule previewed = rule(PREVIEWED_ID, 1, TARGET, KROGER);
             MerchantRule other = rule(OTHER_RULE_ID, 5, OTHER, KROGER);
 
-            // act
             List<MerchantRuleOverlapDto> result = finder.find(txs(KROGER_STORE), List.of(other, previewed), previewed,
                     TARGET, Map.of(), false, LIMIT);
 
-            // assert & verify
             assertThat(result).singleElement().satisfies(overlap -> {
                 assertThat(overlap.outcome()).isEqualTo(MerchantRuleOverlapOutcome.OTHER_WINS);
                 assertThat(overlap.reason()).isEqualTo(MerchantRuleOverlapReason.HIGHER_PRIORITY);
@@ -226,45 +177,36 @@ class MerchantRuleOverlapFinderTest {
         @Test
         @DisplayName("another rule for the target merchant winning is not an overlap")
         void find_sameMerchantRuleWins_makesNoGroup() {
-            // arrange
             MerchantRule previewed = rule(PREVIEWED_ID, 1, TARGET, KROGER);
             MerchantRule sibling = rule(OTHER_RULE_ID, 5, TARGET, KROGER);
 
-            // act
             List<MerchantRuleOverlapDto> result = finder.find(txs(KROGER_STORE), List.of(sibling, previewed), previewed,
                     TARGET, Map.of(), true, LIMIT);
 
-            // assert & verify
             assertThat(result).isEmpty();
         }
 
         @Test
         @DisplayName("a transaction no rule matches makes no group")
         void find_noRuleMatches_makesNoGroup() {
-            // arrange
             MerchantRule previewed = rule(PREVIEWED_ID, 1, TARGET, KROGER);
 
-            // act
             List<MerchantRuleOverlapDto> result = finder.find(txs("SHELL OIL"), List.of(previewed), previewed,
                     TARGET, Map.of(), true, LIMIT);
 
-            // assert & verify
             assertThat(result).isEmpty();
         }
 
         @Test
         @DisplayName("with withWins, the rule winning reports its strongest other-merchant rival only")
         void find_ruleWinsWithWins_groupsAgainstStrongestRival() {
-            // arrange
             MerchantRule previewed = rule(PREVIEWED_ID, 9, TARGET, KROGER);
             MerchantRule strongRival = rule(OTHER_RULE_ID, 5, OTHER, KROGER);
             MerchantRule weakRival = rule(3L, 2, THIRD, KROGER);
 
-            // act
             List<MerchantRuleOverlapDto> result = finder.find(txs(KROGER_STORE), List.of(previewed, strongRival, weakRival),
                     previewed, TARGET, Map.of(), true, LIMIT);
 
-            // assert & verify
             assertThat(result).singleElement().satisfies(overlap -> {
                 assertThat(overlap.outcome()).isEqualTo(MerchantRuleOverlapOutcome.THIS_RULE_WINS);
                 assertThat(overlap.reason()).isEqualTo(MerchantRuleOverlapReason.HIGHER_PRIORITY);
@@ -276,54 +218,44 @@ class MerchantRuleOverlapFinderTest {
         @Test
         @DisplayName("without withWins, the rule's own wins are not grouped")
         void find_ruleWinsWithoutWithWins_makesNoGroup() {
-            // arrange
             MerchantRule previewed = rule(PREVIEWED_ID, 9, TARGET, KROGER);
             MerchantRule rival = rule(OTHER_RULE_ID, 5, OTHER, KROGER);
 
-            // act
             List<MerchantRuleOverlapDto> result = finder.find(txs(KROGER_STORE), List.of(previewed, rival), previewed,
                     TARGET, Map.of(), false, LIMIT);
 
-            // assert & verify
             assertThat(result).isEmpty();
         }
 
         @Test
         @DisplayName("the rule winning with only same-merchant or non-matching rivals makes no group")
         void find_ruleWinsWithNoOtherMerchantRival_makesNoGroup() {
-            // arrange
             MerchantRule previewed = rule(PREVIEWED_ID, 9, TARGET, KROGER);
             MerchantRule sibling = rule(OTHER_RULE_ID, 5, TARGET, KROGER);
             MerchantRule unrelated = rule(3L, 2, THIRD, "shell");
 
-            // act
             List<MerchantRuleOverlapDto> result = finder.find(txs(KROGER_STORE), List.of(previewed, sibling, unrelated),
                     previewed, TARGET, Map.of(), true, LIMIT);
 
-            // assert & verify
             assertThat(result).isEmpty();
         }
 
         @Test
         @DisplayName("one merchant reached through two rules forms two groups")
         void find_sameMerchantTwoRules_formsOneGroupPerRule() {
-            // arrange
             MerchantRule previewed = rule(PREVIEWED_ID, 1, TARGET, KROGER);
             MerchantRule fuelRule = rule(OTHER_RULE_ID, 5, OTHER, KROGER_FUEL);
             MerchantRule storeRule = rule(3L, 5, OTHER, "#123");
 
-            // act
             List<MerchantRuleOverlapDto> result = finder.find(txs(KROGER_FUEL_STORE, KROGER_STORE),
                     List.of(fuelRule, storeRule, previewed), previewed, TARGET, Map.of(), false, LIMIT);
 
-            // assert & verify
             assertThat(result)
                     .extracting(overlap -> overlap.rule().id(), MerchantRuleOverlapDto::merchantId)
                     .containsExactlyInAnyOrder(tuple(OTHER_RULE_ID, OTHER.getId()), tuple(3L, OTHER.getId()));
         }
     }
 
-    /** The overlap reason each {@code RuleOrdering} criterion maps to, directly and through find. */
     @Nested
     @DisplayName("reasons")
     class Reasons {
@@ -331,57 +263,45 @@ class MerchantRuleOverlapFinderTest {
         @Test
         @DisplayName("different priorities give HIGHER_PRIORITY")
         void reason_differentPriority_isHigherPriority() {
-            // arrange
             MerchantRule winner = rule(5L, 3, OTHER, KROGER);
             MerchantRule loser = rule(1L, 1, TARGET, KROGER_FUEL);
 
-            // act
             MerchantRuleOverlapReason reason = MerchantRuleOverlapFinder.reason(winner, loser);
 
-            // assert & verify
             assertThat(reason).isEqualTo(MerchantRuleOverlapReason.HIGHER_PRIORITY);
         }
 
         @Test
         @DisplayName("equal priorities and longer keywords give LONGER_KEYWORDS")
         void reason_samePriorityLongerKeywords_isLongerKeywords() {
-            // arrange
             MerchantRule winner = rule(5L, 1, OTHER, KROGER_FUEL);
             MerchantRule loser = rule(1L, 1, TARGET, KROGER);
 
-            // act
             MerchantRuleOverlapReason reason = MerchantRuleOverlapFinder.reason(winner, loser);
 
-            // assert & verify
             assertThat(reason).isEqualTo(MerchantRuleOverlapReason.LONGER_KEYWORDS);
         }
 
         @Test
         @DisplayName("equal priority and keyword length give LOWER_ID")
         void reason_tiedOnPriorityAndLength_isLowerId() {
-            // arrange
             MerchantRule winner = rule(1L, 1, OTHER, KROGER);
             MerchantRule loser = rule(5L, 1, TARGET, "safewy");
 
-            // act
             MerchantRuleOverlapReason reason = MerchantRuleOverlapFinder.reason(winner, loser);
 
-            // assert & verify
             assertThat(reason).isEqualTo(MerchantRuleOverlapReason.LOWER_ID);
         }
 
         @Test
         @DisplayName("find reports LONGER_KEYWORDS when another merchant's longer rule takes the row")
         void find_otherRuleWinsOnKeywordLength_reportsLongerKeywords() {
-            // arrange
             MerchantRule previewed = rule(PREVIEWED_ID, 1, TARGET, KROGER);
             MerchantRule other = rule(OTHER_RULE_ID, 1, OTHER, KROGER_FUEL);
 
-            // act
             List<MerchantRuleOverlapDto> result = finder.find(txs(KROGER_FUEL_STORE), List.of(other, previewed), previewed,
                     TARGET, Map.of(), false, LIMIT);
 
-            // assert & verify
             assertThat(result).extracting(MerchantRuleOverlapDto::outcome, MerchantRuleOverlapDto::reason)
                     .containsExactly(tuple(MerchantRuleOverlapOutcome.OTHER_WINS, MerchantRuleOverlapReason.LONGER_KEYWORDS));
         }
@@ -389,21 +309,17 @@ class MerchantRuleOverlapFinderTest {
         @Test
         @DisplayName("find reports LOWER_ID when the rule beats an equal rival by id")
         void find_ruleWinsOnId_reportsLowerId() {
-            // arrange
             MerchantRule previewed = rule(PREVIEWED_ID, 1, TARGET, KROGER);
             MerchantRule rival = rule(OTHER_RULE_ID, 1, OTHER, KROGER);
 
-            // act
             List<MerchantRuleOverlapDto> result = finder.find(txs(KROGER_STORE), List.of(previewed, rival), previewed,
                     TARGET, Map.of(), true, LIMIT);
 
-            // assert & verify
             assertThat(result).extracting(MerchantRuleOverlapDto::outcome, MerchantRuleOverlapDto::reason)
                     .containsExactly(tuple(MerchantRuleOverlapOutcome.THIS_RULE_WINS, MerchantRuleOverlapReason.LOWER_ID));
         }
     }
 
-    /** How groups are ordered and how each group's sample descriptions are counted and capped. */
     @Nested
     @DisplayName("ordering and samples")
     class OrderingAndSamples {
@@ -411,7 +327,6 @@ class MerchantRuleOverlapFinderTest {
         @Test
         @DisplayName("other-merchant wins come first, then bigger groups, then merchant name with unnamed last")
         void find_severalGroups_ordersByOutcomeCountThenName() {
-            // arrange
             Merchant alpha = Merchant.builder().id(40L).name("Alpha").build();
             Merchant beta = Merchant.builder().id(41L).name("Beta").build();
             Merchant unnamed = Merchant.builder().id(42L).build();
@@ -427,11 +342,9 @@ class MerchantRuleOverlapFinderTest {
                     "KROGER NONAME", "KROGER BETA", "KROGER ALPHA",
                     "KROGER BIG", "KROGER BIG");
 
-            // act
             List<MerchantRuleOverlapDto> result = finder.find(matched, List.of(previewed, rival), previewed,
                     TARGET, links, true, LIMIT);
 
-            // assert & verify
             assertThat(result)
                     .extracting(MerchantRuleOverlapDto::outcome, MerchantRuleOverlapDto::merchantId, MerchantRuleOverlapDto::transactionCount)
                     .containsExactly(
@@ -445,7 +358,6 @@ class MerchantRuleOverlapFinderTest {
         @Test
         @DisplayName("samples fold case and spacing, keep the first spelling, list the most used first and stop at sampleLimit")
         void find_manyDescriptions_foldsCountsAndCapsSamples() {
-            // arrange
             MerchantRule previewed = rule(PREVIEWED_ID, 1, TARGET, KROGER);
             MerchantRule other = rule(OTHER_RULE_ID, 5, OTHER, KROGER);
             List<Transaction> matched = txs(
@@ -453,11 +365,9 @@ class MerchantRuleOverlapFinderTest {
                     "KROGER #3",
                     "KROGER #2", "KROGER #2");
 
-            // act
             List<MerchantRuleOverlapDto> result = finder.find(matched, List.of(other, previewed), previewed,
                     TARGET, Map.of(), false, 2);
 
-            // assert & verify
             assertThat(result).singleElement().satisfies(overlap -> {
                 assertThat(overlap.descriptionCount()).isEqualTo(3);
                 assertThat(overlap.transactionCount()).isEqualTo(6);

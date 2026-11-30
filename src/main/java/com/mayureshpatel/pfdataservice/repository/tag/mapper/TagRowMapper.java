@@ -10,11 +10,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Set;
 
-/**
- * Maps a JDBC {@link ResultSet} row to a {@link Tag}, following the same
- * prefix/{@code hasColumn}-guarded convention as
- * {@link com.mayureshpatel.pfdataservice.repository.account.mapper.AccountRowMapper}.
- */
 @Component
 public class TagRowMapper extends JdbcMapperUtils implements RowMapper<Tag> {
 
@@ -23,15 +18,6 @@ public class TagRowMapper extends JdbcMapperUtils implements RowMapper<Tag> {
         return mapRow(rs, "");
     }
 
-    /**
-     * Maps a ResultSet row to a Tag object with optional prefix for column names.
-     * Handles null values gracefully and ensures that only available columns are accessed.
-     *
-     * @param rs     ResultSet containing row data
-     * @param prefix Optional prefix for column names
-     * @return Tag object constructed from the ResultSet row
-     * @throws SQLException if there is an error accessing the ResultSet
-     */
     public static Tag mapRow(ResultSet rs, String prefix) throws SQLException {
         String safePrefix = normalizePrefix(prefix);
         Set<String> availableColumns = getAvailableColumns(rs);
