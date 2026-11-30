@@ -78,6 +78,7 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
     private static final String CHANGES = "changes";
     private static final Long FORGED_ROW = 94012L;
     private static final String FIRST_SKIPPED = "$.skippedTransactionIds[0]";
+    private static final String SKIPPED_COUNT = "$.skippedTransactionIds.length()";
 
     @Autowired
     private MockMvc mockMvc;
@@ -158,7 +159,7 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
                 // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(RESTORED).value(2))
-                .andExpect(jsonPath("$.skippedTransactionIds.length()").value(0))
+                .andExpect(jsonPath(SKIPPED_COUNT).value(0))
                 .andExpect(jsonPath(CATEGORY_RULE_DELETED).value(true))
                 .andExpect(jsonPath(MERCHANT_RULE_DELETED).value(false));
 
@@ -385,7 +386,7 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
                 // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(RESTORED).value(1))
-                .andExpect(jsonPath("$.skippedTransactionIds.length()").value(1))
+                .andExpect(jsonPath(SKIPPED_COUNT).value(1))
                 .andExpect(jsonPath(FIRST_SKIPPED).value(94012));
 
         assertThat(merchantOf(94011L)).isNull();
@@ -428,7 +429,7 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
                 // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(RESTORED).value(1))
-                .andExpect(jsonPath("$.skippedTransactionIds.length()").value(1))
+                .andExpect(jsonPath(SKIPPED_COUNT).value(1))
                 .andExpect(jsonPath(FIRST_SKIPPED).value(94012));
 
         assertThat(categoryOf(94011L)).isNull();
@@ -452,7 +453,7 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
                 // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(RESTORED).value(1))
-                .andExpect(jsonPath("$.skippedTransactionIds.length()").value(1))
+                .andExpect(jsonPath(SKIPPED_COUNT).value(1))
                 .andExpect(jsonPath(FIRST_SKIPPED).value(94012));
 
         assertThat(merchantOf(94011L)).isNull();
