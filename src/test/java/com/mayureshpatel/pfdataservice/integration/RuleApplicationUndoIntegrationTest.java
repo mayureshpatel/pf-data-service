@@ -20,12 +20,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -34,7 +39,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * PF-922: undoing a create-and-apply against a real Postgres -- a clean undo of a category rule, a
  * merchant rule and both together, a row changed since being left alone, another user's rows and
- * rules being left alone, and an already-deleted rule not stopping the restore.
+ * rules being left alone, and an already-deleted rule not stopping the restore. PF-1007: a row the
+ * restore update refuses after the Java check passed is reported as skipped, not restored.
  */
 @AutoConfigureMockMvc
 @Sql(statements = {
@@ -45,6 +51,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "INSERT INTO categories (id, user_id, name, type) VALUES (9401, 940, 'PF922 Dining', 'EXPENSE') ON CONFLICT DO NOTHING;",
         "INSERT INTO categories (id, user_id, name, type) VALUES (9402, 940, 'PF922 Fast Food', 'EXPENSE') ON CONFLICT DO NOTHING;",
         "INSERT INTO categories (id, user_id, name, type) VALUES (9403, 941, 'PF990 Their Category', 'EXPENSE') ON CONFLICT DO NOTHING;",
+        "INSERT INTO categories (id, user_id, name, type) VALUES (9404, 940, 'PF1007 Groceries', 'EXPENSE') ON CONFLICT DO NOTHING;",
         "INSERT INTO merchants (id, user_id, name) VALUES (9401, 940, 'PF922 Old Merchant') ON CONFLICT DO NOTHING;",
         "INSERT INTO merchants (id, user_id, name) VALUES (9402, 940, 'PF922 Taco Bell') ON CONFLICT DO NOTHING;",
         "INSERT INTO merchants (id, user_id, name) VALUES (9403, 941, 'PF922 Theirs') ON CONFLICT DO NOTHING;",
@@ -63,6 +70,7 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
     private static final long TACO_BELL = 9402L;
     private static final long THEIR_MERCHANT = 9403L;
     private static final long THEIR_CATEGORY = 9403L;
+    private static final long GROCERIES = 9404L;
     private static final String KEYWORD = "pf922 taco bell";
     private static final String RESTORED = "$.restoredCount";
     private static final String CATEGORY_RULE_DELETED = "$.categoryRuleDeleted";
@@ -83,7 +91,7 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
     private MerchantRuleRepository merchantRuleRepository;
     @Autowired
     private MerchantRuleService merchantRuleService;
-    @Autowired
+    @MockitoSpyBean
     private TransactionRepository transactionRepository;
 
     private JsonNode applyCategory(List<Long> ids) throws Exception {
@@ -322,10 +330,10 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
         jdbcClient.sql("update transactions set merchant_id = 9402 where id = 94012").update();
 
         // act
-        int updated = transactionRepository.restoreMerchant(USER_ID, TACO_BELL, THEIR_MERCHANT, List.of(94012L));
+        List<Long> updated = transactionRepository.restoreMerchant(USER_ID, TACO_BELL, THEIR_MERCHANT, List.of(94012L));
 
         // assert & verify
-        assertThat(updated).isZero();
+        assertThat(updated).isEmpty();
         assertThat(merchantOf(94012L)).isEqualTo(TACO_BELL);
     }
 
@@ -336,10 +344,10 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
         jdbcClient.sql("update transactions set category_id = 9402 where id = 94012").update();
 
         // act
-        int updated = transactionRepository.restoreCategory(USER_ID, FAST_FOOD, THEIR_CATEGORY, List.of(94012L));
+        List<Long> updated = transactionRepository.restoreCategory(USER_ID, FAST_FOOD, THEIR_CATEGORY, List.of(94012L));
 
         // assert & verify
-        assertThat(updated).isZero();
+        assertThat(updated).isEmpty();
         assertThat(categoryOf(94012L)).isEqualTo(FAST_FOOD);
     }
 
@@ -350,12 +358,12 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
         jdbcClient.sql("update transactions set merchant_id = 9402 where id in (94011, 94012)").update();
 
         // act
-        int toOwn = transactionRepository.restoreMerchant(USER_ID, TACO_BELL, OLD_MERCHANT, List.of(94012L));
-        int toNone = transactionRepository.restoreMerchant(USER_ID, TACO_BELL, null, List.of(94011L));
+        List<Long> toOwn = transactionRepository.restoreMerchant(USER_ID, TACO_BELL, OLD_MERCHANT, List.of(94012L));
+        List<Long> toNone = transactionRepository.restoreMerchant(USER_ID, TACO_BELL, null, List.of(94011L));
 
         // assert & verify
-        assertThat(toOwn).isOne();
-        assertThat(toNone).isOne();
+        assertThat(toOwn).containsExactly(94012L);
+        assertThat(toNone).containsExactly(94011L);
         assertThat(merchantOf(94012L)).isEqualTo(OLD_MERCHANT);
         assertThat(merchantOf(94011L)).isNull();
     }
@@ -400,5 +408,54 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
                 .andExpect(jsonPath(FIRST_SKIPPED).value(94011));
 
         assertThat(merchantOf(94011L)).isEqualTo(TACO_BELL);
+    }
+
+    @Test
+    @DisplayName("should report a row changed between the check and the restore as skipped (PF-1007)")
+    @WithCustomMockUser(id = USER_ID)
+    void shouldSkipARowChangedBetweenTheCheckAndTheRestore() throws Exception {
+        // arrange -- the java check sees both rows on fast food; just before the update runs, the
+        // owner moves 94012 to groceries by hand, so the update's guard leaves it alone (groceries is
+        // neither the applied nor the previous category, so the row shows which one won)
+        JsonNode applied = applyCategory(List.of(94011L, 94012L));
+        doAnswer(invocation -> {
+            jdbcClient.sql("update transactions set category_id = 9404 where id = 94012").update();
+            return invocation.callRealMethod();
+        }).when(transactionRepository).restoreCategory(anyLong(), anyLong(), any(), anyList());
+
+        // act
+        undo(applied, null)
+                // assert & verify
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(RESTORED).value(1))
+                .andExpect(jsonPath("$.skippedTransactionIds.length()").value(1))
+                .andExpect(jsonPath(FIRST_SKIPPED).value(94012));
+
+        assertThat(categoryOf(94011L)).isNull();
+        assertThat(categoryOf(94012L)).isEqualTo(GROCERIES);
+    }
+
+    @Test
+    @DisplayName("should report a row whose previous merchant is deleted before the restore as skipped (PF-1007)")
+    @WithCustomMockUser(id = USER_ID)
+    void shouldSkipARowWhosePreviousMerchantIsDeletedBeforeTheRestore() throws Exception {
+        // arrange -- 94012's previous merchant passes the java ownership check, then is deleted
+        // just before the update runs, so the update's exists guard leaves the row alone
+        JsonNode applied = applyMerchant(List.of(94011L, 94012L));
+        doAnswer(invocation -> {
+            jdbcClient.sql("delete from merchants where id = 9401").update();
+            return invocation.callRealMethod();
+        }).when(transactionRepository).restoreMerchant(anyLong(), anyLong(), any(), anyList());
+
+        // act
+        undo(null, applied)
+                // assert & verify
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(RESTORED).value(1))
+                .andExpect(jsonPath("$.skippedTransactionIds.length()").value(1))
+                .andExpect(jsonPath(FIRST_SKIPPED).value(94012));
+
+        assertThat(merchantOf(94011L)).isNull();
+        assertThat(merchantOf(94012L)).isEqualTo(TACO_BELL);
     }
 }

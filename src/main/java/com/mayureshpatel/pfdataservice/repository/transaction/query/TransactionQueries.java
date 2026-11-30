@@ -262,6 +262,7 @@ public final class TransactionQueries {
      * chosen transactions, but only on rows that still carry the category the apply set, so a row
      * changed since is never overwritten. Scoped to the user's non-deleted transactions, and the
      * previous category must be none or one of the user's own (PF-990: it comes from the request).
+     * Returns the ids it updated, so the undo reports only rows it really put back (PF-1007).
      */
     // language=SQL
     public static final String RESTORE_CATEGORY = """
@@ -273,6 +274,7 @@ public final class TransactionQueries {
               and account_id in (select id from accounts where user_id = :userId)
               and (cast(:previousId as bigint) is null
                    or exists (select 1 from categories where id = cast(:previousId as bigint) and user_id = :userId))
+            returning id
             """;
 
     /**
@@ -280,6 +282,7 @@ public final class TransactionQueries {
      * chosen transactions, but only on rows that still carry the merchant the apply set, so a row
      * changed since is never overwritten. Scoped to the user's non-deleted transactions, and the
      * previous merchant must be none or one of the user's own (PF-990: it comes from the request).
+     * Returns the ids it updated, so the undo reports only rows it really put back (PF-1007).
      */
     // language=SQL
     public static final String RESTORE_MERCHANT = """
@@ -291,6 +294,7 @@ public final class TransactionQueries {
               and account_id in (select id from accounts where user_id = :userId)
               and (cast(:previousId as bigint) is null
                    or exists (select 1 from merchants where id = cast(:previousId as bigint) and user_id = :userId))
+            returning id
             """;
 
     // language=SQL
