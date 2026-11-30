@@ -12,6 +12,7 @@ import com.mayureshpatel.pfdataservice.repository.budget.BudgetRepository;
 import com.mayureshpatel.pfdataservice.repository.category.CategoryRepository;
 import com.mayureshpatel.pfdataservice.repository.user.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
@@ -24,6 +25,10 @@ import java.util.List;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class BudgetService {
+
+    private static final String DUPLICATE_BUDGET_MESSAGE =
+            "A budget already exists for this category in the specified month and year.";
+    private static final String LIVE_BUDGET_UNIQUE_INDEX = "uq_budgets_user_category_month_year_live";
 
     private final BudgetRepository budgetRepository;
     private final CategoryRepository categoryRepository;
@@ -60,14 +65,26 @@ public class BudgetService {
         budgetRepository.findByUserIdAndCategoryIdAndMonthAndYearAndDeletedAtIsNull(
                 userId, request.getCategoryId(), request.getMonth(), request.getYear()
         ).ifPresent(b -> {
-            throw new IllegalArgumentException("A budget already exists for this category in the specified month and year.");
+            throw new IllegalArgumentException(DUPLICATE_BUDGET_MESSAGE);
         });
 
         BudgetCreateRequest securedRequest = request.toBuilder()
                 .userId(userId)
                 .build();
 
-        return budgetRepository.insert(securedRequest);
+        try {
+            return budgetRepository.insert(securedRequest);
+        } catch (DuplicateKeyException ex) {
+            if (isLiveBudgetKeyViolation(ex)) {
+                throw new IllegalArgumentException(DUPLICATE_BUDGET_MESSAGE, ex);
+            }
+            throw ex;
+        }
+    }
+
+    private static boolean isLiveBudgetKeyViolation(DuplicateKeyException ex) {
+        String message = ex.getMostSpecificCause().getMessage();
+        return message != null && message.contains(LIVE_BUDGET_UNIQUE_INDEX);
     }
 
     @Transactional
