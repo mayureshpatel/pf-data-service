@@ -26,6 +26,12 @@ import java.util.Locale;
 @NoArgsConstructor(access = lombok.AccessLevel.PRIVATE)
 public final class DescriptionGroupKeys {
 
+    /** a trailing state code only counts after at least one word of name. */
+    private static final int MIN_WORDS_WITH_STATE = 2;
+
+    /** us state codes are two letters. */
+    private static final int STATE_CODE_LENGTH = 2;
+
     /**
      * Returns the lowercase group key for a raw description.
      *
@@ -56,48 +62,53 @@ public final class DescriptionGroupKeys {
 
     private static List<String> keptWords(String[] tokens) {
         List<String> words = new ArrayList<>();
-        boolean cut = false;
         for (String token : tokens) {
-            if (!hasLetter(token)) {
-                // a reference number or stray punctuation: skip it before the first word, stop after
-                if (words.isEmpty()) {
-                    continue;
-                }
-                cut = true;
-                break;
+            if (endsName(token, words)) {
+                // the name was cut short, so whatever is last is not a trailing state
+                return words;
             }
-            int firstDigit = firstDigitIndex(token);
-            if (firstDigit < 0) {
-                words.add(token);
-                continue;
-            }
-            String prefix = stripTrailingPunctuation(token.substring(0, firstDigit));
-            if (hasLetter(prefix)) {
-                // letters glued to a store number (ctr1687, us*2k3): keep the letters, then stop
-                words.add(prefix);
-                cut = true;
-                break;
-            }
-            if (words.isEmpty()) {
-                // a name that starts with a digit (7-eleven) is the merchant itself
-                words.add(token);
-                continue;
-            }
-            cut = true;
-            break;
         }
-        if (!cut) {
-            dropTrailingState(words);
-        }
+        dropTrailingState(words);
         return words;
     }
 
+    /**
+     * Adds what one token contributes to the name, and says whether the name ends at it.
+     *
+     * @param token the next token of the description
+     * @param words the words kept so far, added to in place
+     * @return {@code true} when no later token belongs to the name
+     */
+    private static boolean endsName(String token, List<String> words) {
+        if (!hasLetter(token)) {
+            // a reference number or stray punctuation: skip it before the first word, stop after
+            return !words.isEmpty();
+        }
+        int firstDigit = firstDigitIndex(token);
+        if (firstDigit < 0) {
+            words.add(token);
+            return false;
+        }
+        String prefix = stripTrailingPunctuation(token.substring(0, firstDigit));
+        if (hasLetter(prefix)) {
+            // letters glued to a store number (ctr1687, us*2k3): keep the letters, then stop
+            words.add(prefix);
+            return true;
+        }
+        if (words.isEmpty()) {
+            // a name that starts with a digit (7-eleven) is the merchant itself
+            words.add(token);
+            return false;
+        }
+        return true;
+    }
+
     private static void dropTrailingState(List<String> words) {
-        if (words.size() < 2) {
+        if (words.size() < MIN_WORDS_WITH_STATE) {
             return;
         }
         String last = words.get(words.size() - 1);
-        if (last.length() == 2 && MerchantNameNormalizer.US_STATE_CODES.contains(last.toUpperCase(Locale.ROOT))) {
+        if (last.length() == STATE_CODE_LENGTH && MerchantNameNormalizer.US_STATE_CODES.contains(last.toUpperCase(Locale.ROOT))) {
             words.remove(words.size() - 1);
             int lastIndex = words.size() - 1;
             words.set(lastIndex, stripTrailingPunctuation(words.get(lastIndex)));

@@ -90,7 +90,8 @@ class MerchantRuleMatchPreviewServiceTest {
     void setUp() {
         service = new MerchantRuleMatchPreviewService(
                 merchantRuleRepository, transactionRepository, merchantService, new RuleMatcher(),
-                new ImportMerchantResolver(merchantService, merchantRuleRepository, new RuleMatcher()));
+                new MerchantRuleOverlapFinder(new RuleMatcher(),
+                        new ImportMerchantResolver(merchantService, merchantRuleRepository, new RuleMatcher())));
     }
 
     private static Transaction tx(long id, String description, String amount, int day, Merchant merchant) {
