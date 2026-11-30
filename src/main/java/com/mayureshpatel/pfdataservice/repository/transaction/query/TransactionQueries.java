@@ -260,7 +260,8 @@ public final class TransactionQueries {
     /**
      * PF-922 undo of {@link #OVERWRITE_CATEGORY}: puts a previous category (possibly none) back on
      * chosen transactions, but only on rows that still carry the category the apply set, so a row
-     * changed since is never overwritten. Scoped to the user's non-deleted transactions.
+     * changed since is never overwritten. Scoped to the user's non-deleted transactions, and the
+     * previous category must be none or one of the user's own (PF-990: it comes from the request).
      */
     // language=SQL
     public static final String RESTORE_CATEGORY = """
@@ -270,12 +271,15 @@ public final class TransactionQueries {
               and category_id = :appliedId
               and deleted_at is null
               and account_id in (select id from accounts where user_id = :userId)
+              and (cast(:previousId as bigint) is null
+                   or exists (select 1 from categories where id = cast(:previousId as bigint) and user_id = :userId))
             """;
 
     /**
      * PF-922 undo of {@link #OVERWRITE_MERCHANT}: puts a previous merchant (possibly none) back on
      * chosen transactions, but only on rows that still carry the merchant the apply set, so a row
-     * changed since is never overwritten. Scoped to the user's non-deleted transactions.
+     * changed since is never overwritten. Scoped to the user's non-deleted transactions, and the
+     * previous merchant must be none or one of the user's own (PF-990: it comes from the request).
      */
     // language=SQL
     public static final String RESTORE_MERCHANT = """
@@ -285,6 +289,8 @@ public final class TransactionQueries {
               and merchant_id = :appliedId
               and deleted_at is null
               and account_id in (select id from accounts where user_id = :userId)
+              and (cast(:previousId as bigint) is null
+                   or exists (select 1 from merchants where id = cast(:previousId as bigint) and user_id = :userId))
             """;
 
     // language=SQL
