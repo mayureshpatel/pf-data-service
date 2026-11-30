@@ -13,6 +13,7 @@ import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleUpdateRequest;
 import com.mayureshpatel.pfdataservice.dto.transaction.DescriptionAmountDto;
 import com.mayureshpatel.pfdataservice.exception.ResourceNotFoundException;
 import com.mayureshpatel.pfdataservice.repository.merchant.MerchantRuleRepository;
+import com.mayureshpatel.pfdataservice.repository.transaction.TransactionDescriptionRepository;
 import com.mayureshpatel.pfdataservice.repository.transaction.TransactionRepository;
 import com.mayureshpatel.pfdataservice.repository.user.UserRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -54,6 +55,9 @@ class MerchantRuleServiceTest {
     private MerchantService merchantService;
     @Mock
     private TransactionRepository transactionRepository;
+
+    @Mock
+    private TransactionDescriptionRepository transactionDescriptionRepository;
     @Mock
     private MerchantRuleMatchCounter matchCounter;
     @Mock
@@ -90,7 +94,7 @@ class MerchantRuleServiceTest {
             MerchantRule rule = savedRule(USER_ID);
             List<DescriptionAmountDto> ledger = List.of(new DescriptionAmountDto("OLD STORE", new BigDecimal("-3.00")));
             when(merchantRuleRepository.findByUserId(USER_ID)).thenReturn(List.of(rule));
-            when(transactionRepository.findDescriptionAmounts(USER_ID)).thenReturn(ledger);
+            when(transactionDescriptionRepository.findDescriptionAmounts(USER_ID)).thenReturn(ledger);
             when(matchCounter.count(List.of(rule), ledger)).thenReturn(Map.of(RULE_ID, new MerchantRuleMatchCounter.Counts(4, 11)));
 
             // act
@@ -103,7 +107,7 @@ class MerchantRuleServiceTest {
             assertEquals(4, result.get(0).matchedDescriptionCount());
             assertEquals(11, result.get(0).matchedTransactionCount());
             assertNull(result.get(0).losses());
-            verify(transactionRepository).findDescriptionAmounts(USER_ID);
+            verify(transactionDescriptionRepository).findDescriptionAmounts(USER_ID);
             verifyNoInteractions(matchPreviewService);
         }
 
@@ -118,7 +122,7 @@ class MerchantRuleServiceTest {
 
             // assert & verify
             assertTrue(result.isEmpty());
-            verifyNoInteractions(transactionRepository, matchCounter);
+            verifyNoInteractions(transactionRepository, transactionDescriptionRepository, matchCounter);
         }
     }
 
@@ -346,7 +350,7 @@ class MerchantRuleServiceTest {
                     .merchant(Merchant.builder().id(77L).build()).build();
             List<DescriptionAmountDto> ledger = List.of(new DescriptionAmountDto("OLD STORE", new BigDecimal("-3.00")));
             when(merchantRuleRepository.findByUserId(USER_ID)).thenReturn(List.of(own, other));
-            when(transactionRepository.findDescriptionAmounts(USER_ID)).thenReturn(ledger);
+            when(transactionDescriptionRepository.findDescriptionAmounts(USER_ID)).thenReturn(ledger);
             when(matchCounter.count(List.of(own), ledger)).thenReturn(Map.of(RULE_ID, new MerchantRuleMatchCounter.Counts(2, 9)));
             MerchantRuleOverlapDto loss = new MerchantRuleOverlapDto(MerchantRuleOverlapOutcome.OTHER_WINS,
                     MerchantRuleOverlapReason.LONGER_KEYWORDS, 77L, "Kroger Fuel Center", null, 1, 3, List.of("OLD FUEL"));
@@ -375,7 +379,7 @@ class MerchantRuleServiceTest {
 
             // assert & verify
             assertTrue(result.isEmpty());
-            verifyNoInteractions(transactionRepository, matchCounter, matchPreviewService);
+            verifyNoInteractions(transactionRepository, transactionDescriptionRepository, matchCounter, matchPreviewService);
         }
 
         @Test
@@ -387,7 +391,7 @@ class MerchantRuleServiceTest {
 
             // act & assert & verify
             assertThrows(ResourceNotFoundException.class, () -> service.getRulesForMerchant(USER_ID, MERCHANT_ID));
-            verifyNoInteractions(merchantRuleRepository, transactionRepository, matchCounter, matchPreviewService);
+            verifyNoInteractions(merchantRuleRepository, transactionRepository, transactionDescriptionRepository, matchCounter, matchPreviewService);
         }
     }
 }

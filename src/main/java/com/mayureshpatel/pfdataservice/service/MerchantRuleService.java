@@ -17,6 +17,7 @@ import com.mayureshpatel.pfdataservice.dto.transaction.DescriptionAmountDto;
 import com.mayureshpatel.pfdataservice.exception.ResourceNotFoundException;
 import com.mayureshpatel.pfdataservice.mapper.MerchantRuleDtoMapper;
 import com.mayureshpatel.pfdataservice.repository.merchant.MerchantRuleRepository;
+import com.mayureshpatel.pfdataservice.repository.transaction.TransactionDescriptionRepository;
 import com.mayureshpatel.pfdataservice.repository.transaction.TransactionRepository;
 import com.mayureshpatel.pfdataservice.repository.user.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -47,6 +48,7 @@ public class MerchantRuleService {
     private final UserRepository userRepository;
     private final MerchantService merchantService;
     private final TransactionRepository transactionRepository;
+    private final TransactionDescriptionRepository transactionDescriptionRepository;
     private final MerchantRuleMatchCounter matchCounter;
     private final MerchantRuleMatchPreviewService matchPreviewService;
 
@@ -106,7 +108,7 @@ public class MerchantRuleService {
      * @return the DTOs, in the same order
      */
     private Stream<MerchantRuleDto> withCounts(Long userId, List<MerchantRule> rules) {
-        List<DescriptionAmountDto> ledger = transactionRepository.findDescriptionAmounts(userId);
+        List<DescriptionAmountDto> ledger = transactionDescriptionRepository.findDescriptionAmounts(userId);
         Map<Long, MerchantRuleMatchCounter.Counts> counts = matchCounter.count(rules, ledger);
         return rules.stream()
                 .map(rule -> {

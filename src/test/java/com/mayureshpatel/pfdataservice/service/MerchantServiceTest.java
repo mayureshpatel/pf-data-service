@@ -48,6 +48,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("MerchantService Unit Tests")
 class MerchantServiceTest {
 
+    private static final String COFFEE = "COFFEE";
     @Mock
     private MerchantRepository merchantRepository;
 
@@ -509,10 +510,10 @@ class MerchantServiceTest {
             when(merchantRepository.findByIdsAndUserId(Set.of(5L), USER_ID)).thenReturn(List.of(merchant));
 
             // act
-            Map<String, Merchant> result = merchantService.findMatchingMerchants(USER_ID, List.of("COFFEE", "OTHER"));
+            Map<String, Merchant> result = merchantService.findMatchingMerchants(USER_ID, List.of(COFFEE, "OTHER"));
 
             // assert & verify
-            assertEquals(Map.of("COFFEE", merchant), result);
+            assertEquals(Map.of(COFFEE, merchant), result);
             assertTrue(merchantService.findMatchingMerchants(USER_ID, List.of()).isEmpty());
         }
 
@@ -527,10 +528,10 @@ class MerchantServiceTest {
             when(merchantRepository.findByIdsAndUserId(Set.of(5L, 6L), USER_ID)).thenReturn(List.of(coffee, tea));
 
             // act
-            Map<String, Merchant> result = merchantService.findMatchingMerchants(USER_ID, List.of("COFFEE", "TEA", "COFFEE 2"));
+            Map<String, Merchant> result = merchantService.findMatchingMerchants(USER_ID, List.of(COFFEE, "TEA", "COFFEE 2"));
 
             // assert & verify
-            assertEquals(Map.of("COFFEE", coffee, "TEA", tea, "COFFEE 2", coffee), result);
+            assertEquals(Map.of(COFFEE, coffee, "TEA", tea, "COFFEE 2", coffee), result);
             verify(merchantRepository, never()).findByIdAndUserId(anyLong(), anyLong());
         }
     }

@@ -24,6 +24,8 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class MerchantDescriptionLinkRepository {
 
+    private static final String PARAM_MERCHANT_ID = "merchantId";
+
     private final JdbcClient jdbcClient;
     private final MerchantDescriptionLinkRowMapper rowMapper;
 
@@ -74,7 +76,7 @@ public class MerchantDescriptionLinkRepository {
     public void upsert(Long userId, Long merchantId, String description, String normalizedDescription) {
         jdbcClient.sql(MerchantDescriptionLinkQueries.UPSERT)
                 .param(SqlParams.USER_ID, userId)
-                .param("merchantId", merchantId)
+                .param(PARAM_MERCHANT_ID, merchantId)
                 .param("description", description)
                 .param("normalizedDescription", normalizedDescription)
                 .update();
@@ -94,7 +96,7 @@ public class MerchantDescriptionLinkRepository {
         return jdbcClient.sql(MerchantDescriptionLinkQueries.REPOINT_IF_CURRENT)
                 .param(SqlParams.USER_ID, userId)
                 .param("normalizedDescription", normalizedDescription)
-                .param("merchantId", merchantId)
+                .param(PARAM_MERCHANT_ID, merchantId)
                 .param("previousMerchantId", previousMerchantId)
                 .update();
     }
@@ -112,7 +114,7 @@ public class MerchantDescriptionLinkRepository {
         return jdbcClient.sql(MerchantDescriptionLinkQueries.DELETE_IF_CURRENT)
                 .param(SqlParams.USER_ID, userId)
                 .param("normalizedDescription", normalizedDescription)
-                .param("merchantId", merchantId)
+                .param(PARAM_MERCHANT_ID, merchantId)
                 .update();
     }
 
@@ -126,7 +128,7 @@ public class MerchantDescriptionLinkRepository {
      */
     public List<MerchantDescriptionLink> findByMerchantIdAndUserId(Long merchantId, Long userId) {
         return jdbcClient.sql(MerchantDescriptionLinkQueries.FIND_BY_MERCHANT_ID_AND_USER_ID)
-                .param("merchantId", merchantId)
+                .param(PARAM_MERCHANT_ID, merchantId)
                 .param(SqlParams.USER_ID, userId)
                 .query(rowMapper)
                 .list();

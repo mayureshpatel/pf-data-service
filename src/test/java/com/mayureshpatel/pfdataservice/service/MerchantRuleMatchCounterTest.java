@@ -59,7 +59,7 @@ class MerchantRuleMatchCounterTest {
     void shouldApplyAmountRange() {
         // arrange
         List<DescriptionAmountDto> rows = List.of(row("SHELL 1", "-30.00"), row("SHELL 2", "-80.00"));
-        MerchantRule small = rule(1L, new BigDecimal("10"), new BigDecimal("50"), "shell");
+        MerchantRule small = rule(1L, BigDecimal.TEN, new BigDecimal("50"), "shell");
         MerchantRule none = rule(2L, null, null, "chevron");
 
         // act
