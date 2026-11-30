@@ -11,6 +11,7 @@ import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleApplyRule;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleCreateRequest;
 import com.mayureshpatel.pfdataservice.repository.category.CategoryRuleRepository;
 import com.mayureshpatel.pfdataservice.repository.merchant.MerchantRuleRepository;
+import com.mayureshpatel.pfdataservice.repository.transaction.TransactionRepository;
 import com.mayureshpatel.pfdataservice.security.WithCustomMockUser;
 import com.mayureshpatel.pfdataservice.service.MerchantRuleService;
 import org.junit.jupiter.api.DisplayName;
@@ -43,6 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "INSERT INTO users (id, username, email, password_hash, last_updated_by, created_at) VALUES (941, 'pf922u941', 'pf922u941@example.com', 'hash', 'system', NOW()) ON CONFLICT DO NOTHING;",
         "INSERT INTO categories (id, user_id, name, type) VALUES (9401, 940, 'PF922 Dining', 'EXPENSE') ON CONFLICT DO NOTHING;",
         "INSERT INTO categories (id, user_id, name, type) VALUES (9402, 940, 'PF922 Fast Food', 'EXPENSE') ON CONFLICT DO NOTHING;",
+        "INSERT INTO categories (id, user_id, name, type) VALUES (9403, 941, 'PF990 Their Category', 'EXPENSE') ON CONFLICT DO NOTHING;",
         "INSERT INTO merchants (id, user_id, name) VALUES (9401, 940, 'PF922 Old Merchant') ON CONFLICT DO NOTHING;",
         "INSERT INTO merchants (id, user_id, name) VALUES (9402, 940, 'PF922 Taco Bell') ON CONFLICT DO NOTHING;",
         "INSERT INTO merchants (id, user_id, name) VALUES (9403, 941, 'PF922 Theirs') ON CONFLICT DO NOTHING;",
@@ -60,10 +62,14 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
     private static final long OLD_MERCHANT = 9401L;
     private static final long TACO_BELL = 9402L;
     private static final long THEIR_MERCHANT = 9403L;
+    private static final long THEIR_CATEGORY = 9403L;
     private static final String KEYWORD = "pf922 taco bell";
     private static final String RESTORED = "$.restoredCount";
     private static final String CATEGORY_RULE_DELETED = "$.categoryRuleDeleted";
     private static final String MERCHANT_RULE_DELETED = "$.merchantRuleDeleted";
+    private static final String CHANGES = "changes";
+    private static final Long FORGED_ROW = 94012L;
+    private static final String FIRST_SKIPPED = "$.skippedTransactionIds[0]";
 
     @Autowired
     private MockMvc mockMvc;
@@ -77,6 +83,8 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
     private MerchantRuleRepository merchantRuleRepository;
     @Autowired
     private MerchantRuleService merchantRuleService;
+    @Autowired
+    private TransactionRepository transactionRepository;
 
     private JsonNode applyCategory(List<Long> ids) throws Exception {
         CategoryRuleCreateRequest rule = CategoryRuleCreateRequest.builder()
@@ -164,7 +172,7 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
                 // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(RESTORED).value(1))
-                .andExpect(jsonPath("$.skippedTransactionIds[0]").value(94012))
+                .andExpect(jsonPath(FIRST_SKIPPED).value(94012))
                 .andExpect(jsonPath(CATEGORY_RULE_DELETED).value(true));
 
         assertThat(categoryOf(94011L)).isNull();
@@ -239,14 +247,14 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
         // arrange -- a hand-built result naming a transaction that belongs to user 941
         ObjectNode result = objectMapper.createObjectNode();
         result.put("ruleId", 1L).put("categoryId", FAST_FOOD);
-        result.putArray("changes").addObject().put("transactionId", 94014L).putNull("previousCategoryId");
+        result.putArray(CHANGES).addObject().put("transactionId", 94014L).putNull("previousCategoryId");
 
         // act
         undo(result, null)
                 // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(RESTORED).value(0))
-                .andExpect(jsonPath("$.skippedTransactionIds[0]").value(94014));
+                .andExpect(jsonPath(FIRST_SKIPPED).value(94014));
 
         assertThat(categoryOf(94014L)).isEqualTo(FAST_FOOD);
     }
@@ -260,7 +268,7 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
                 MerchantRuleCreateRequest.builder().merchantId(THEIR_MERCHANT).keywords(List.of(KEYWORD)).build());
         ObjectNode result = objectMapper.createObjectNode();
         result.put("ruleId", theirRule).put("merchantId", THEIR_MERCHANT);
-        result.putArray("changes");
+        result.putArray(CHANGES);
 
         // act
         undo(null, result)
@@ -269,5 +277,128 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
                 .andExpect(jsonPath(MERCHANT_RULE_DELETED).value(false));
 
         assertThat(merchantRuleRepository.findById(theirRule)).isPresent();
+    }
+
+    @Test
+    @DisplayName("should not restore a merchant that belongs to another user (PF-990)")
+    @WithCustomMockUser(id = USER_ID)
+    void shouldNotRestoreAnotherUsersMerchant() throws Exception {
+        // arrange -- a real apply, then the undo body is edited to name user 941's merchant
+        JsonNode applied = applyMerchant(List.of(94011L));
+        ((ObjectNode) applied.get(CHANGES).get(0)).put("previousMerchantId", THEIR_MERCHANT);
+
+        // act
+        undo(null, applied)
+                // assert & verify
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(RESTORED).value(0))
+                .andExpect(jsonPath(FIRST_SKIPPED).value(94011));
+
+        assertThat(merchantOf(94011L)).isEqualTo(TACO_BELL);
+    }
+
+    @Test
+    @DisplayName("should not restore a category that belongs to another user (PF-990)")
+    @WithCustomMockUser(id = USER_ID)
+    void shouldNotRestoreAnotherUsersCategory() throws Exception {
+        // arrange -- a real apply, then the undo body is edited to name user 941's category
+        JsonNode applied = applyCategory(List.of(94011L));
+        ((ObjectNode) applied.get(CHANGES).get(0)).put("previousCategoryId", THEIR_CATEGORY);
+
+        // act
+        undo(applied, null)
+                // assert & verify
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(RESTORED).value(0))
+                .andExpect(jsonPath(FIRST_SKIPPED).value(94011));
+
+        assertThat(categoryOf(94011L)).isEqualTo(FAST_FOOD);
+    }
+
+    @Test
+    @DisplayName("the restore query itself should refuse another user's merchant (PF-990)")
+    void restoreMerchantShouldRefuseAnotherUsersMerchant() {
+        // arrange -- 94012 is moved to taco bell; the query is asked to put user 941's merchant on it
+        jdbcClient.sql("update transactions set merchant_id = 9402 where id = 94012").update();
+
+        // act
+        int updated = transactionRepository.restoreMerchant(USER_ID, TACO_BELL, THEIR_MERCHANT, List.of(94012L));
+
+        // assert & verify
+        assertThat(updated).isZero();
+        assertThat(merchantOf(94012L)).isEqualTo(TACO_BELL);
+    }
+
+    @Test
+    @DisplayName("the restore query itself should refuse another user's category (PF-990)")
+    void restoreCategoryShouldRefuseAnotherUsersCategory() {
+        // arrange -- 94012 is moved to fast food; the query is asked to put user 941's category on it
+        jdbcClient.sql("update transactions set category_id = 9402 where id = 94012").update();
+
+        // act
+        int updated = transactionRepository.restoreCategory(USER_ID, FAST_FOOD, THEIR_CATEGORY, List.of(94012L));
+
+        // assert & verify
+        assertThat(updated).isZero();
+        assertThat(categoryOf(94012L)).isEqualTo(FAST_FOOD);
+    }
+
+    @Test
+    @DisplayName("the restore query should still put back the user's own merchant or none")
+    void restoreMerchantShouldAcceptOwnMerchantOrNone() {
+        // arrange
+        jdbcClient.sql("update transactions set merchant_id = 9402 where id in (94011, 94012)").update();
+
+        // act
+        int toOwn = transactionRepository.restoreMerchant(USER_ID, TACO_BELL, OLD_MERCHANT, List.of(94012L));
+        int toNone = transactionRepository.restoreMerchant(USER_ID, TACO_BELL, null, List.of(94011L));
+
+        // assert & verify
+        assertThat(toOwn).isOne();
+        assertThat(toNone).isOne();
+        assertThat(merchantOf(94012L)).isEqualTo(OLD_MERCHANT);
+        assertThat(merchantOf(94011L)).isNull();
+    }
+
+    @Test
+    @DisplayName("should restore the valid change and skip only the forged one in the same body (PF-990)")
+    @WithCustomMockUser(id = USER_ID)
+    void shouldSkipOnlyTheForgedChange() throws Exception {
+        // arrange -- 94011 had no merchant and 94012 had the old merchant; only 94012's change is forged
+        JsonNode applied = applyMerchant(List.of(94011L, 94012L));
+        applied.get(CHANGES).forEach(change -> {
+            if (FORGED_ROW.equals(change.get("transactionId").asLong())) {
+                ((ObjectNode) change).put("previousMerchantId", THEIR_MERCHANT);
+            }
+        });
+
+        // act
+        undo(null, applied)
+                // assert & verify
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(RESTORED).value(1))
+                .andExpect(jsonPath("$.skippedTransactionIds.length()").value(1))
+                .andExpect(jsonPath(FIRST_SKIPPED).value(94012));
+
+        assertThat(merchantOf(94011L)).isNull();
+        assertThat(merchantOf(94012L)).isEqualTo(TACO_BELL);
+    }
+
+    @Test
+    @DisplayName("should skip a change whose previous merchant does not exist (PF-990)")
+    @WithCustomMockUser(id = USER_ID)
+    void shouldSkipAPreviousMerchantThatDoesNotExist() throws Exception {
+        // arrange
+        JsonNode applied = applyMerchant(List.of(94011L));
+        ((ObjectNode) applied.get(CHANGES).get(0)).put("previousMerchantId", 999_999L);
+
+        // act
+        undo(null, applied)
+                // assert & verify
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(RESTORED).value(0))
+                .andExpect(jsonPath(FIRST_SKIPPED).value(94011));
+
+        assertThat(merchantOf(94011L)).isEqualTo(TACO_BELL);
     }
 }

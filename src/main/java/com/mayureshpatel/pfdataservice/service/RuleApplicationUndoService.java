@@ -1,5 +1,7 @@
 package com.mayureshpatel.pfdataservice.service;
 
+import com.mayureshpatel.pfdataservice.domain.category.Category;
+import com.mayureshpatel.pfdataservice.domain.merchant.Merchant;
 import com.mayureshpatel.pfdataservice.domain.transaction.Transaction;
 import com.mayureshpatel.pfdataservice.dto.category.AppliedCategoryChangeDto;
 import com.mayureshpatel.pfdataservice.dto.category.CategoryRuleApplyResultDto;
@@ -7,7 +9,9 @@ import com.mayureshpatel.pfdataservice.dto.merchant.AppliedMerchantChangeDto;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleApplyResultDto;
 import com.mayureshpatel.pfdataservice.dto.rule.RuleApplicationUndoRequest;
 import com.mayureshpatel.pfdataservice.dto.rule.RuleApplicationUndoResultDto;
+import com.mayureshpatel.pfdataservice.repository.category.CategoryRepository;
 import com.mayureshpatel.pfdataservice.repository.category.CategoryRuleRepository;
+import com.mayureshpatel.pfdataservice.repository.merchant.MerchantRepository;
 import com.mayureshpatel.pfdataservice.repository.merchant.MerchantRuleRepository;
 import com.mayureshpatel.pfdataservice.repository.transaction.TransactionRepository;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -34,13 +39,19 @@ import java.util.stream.Collectors;
  * else) is left alone and reported rather than overwritten. Everything is scoped to the user: a
  * transaction that is not theirs is reported as skipped, and a rule that is not theirs, or that no
  * longer exists, is simply not deleted (the response says whether each rule was deleted).
+ *
+ * <p>The previous category or merchant comes from the request too, so it is trusted only when it is
+ * none or one of the user's own (PF-990); a row whose previous value is someone else's, or no longer
+ * exists, is skipped and reported like a row changed since.
  */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class RuleApplicationUndoService {
 
+    private final CategoryRepository categoryRepository;
     private final CategoryRuleRepository categoryRuleRepository;
+    private final MerchantRepository merchantRepository;
     private final MerchantRuleRepository merchantRuleRepository;
     private final TransactionRepository transactionRepository;
 
@@ -68,12 +79,13 @@ public class RuleApplicationUndoService {
         List<AppliedCategoryChangeDto> changes = result.changes() == null ? List.of() : result.changes();
         Map<Long, Transaction> current = loadOwned(userId, changes.stream().map(AppliedCategoryChangeDto::transactionId).toList());
 
+        Set<Long> ownedPrevious = ownedCategoryIds(userId, changes);
         Map<Long, List<Long>> idsByPreviousCategory = new LinkedHashMap<>();
         for (AppliedCategoryChangeDto change : changes) {
             Transaction transaction = current.get(change.transactionId());
             boolean untouchedSince = transaction != null && transaction.getCategory() != null
                     && transaction.getCategory().getId().equals(result.categoryId());
-            if (untouchedSince) {
+            if (untouchedSince && restorable(change.previousCategoryId(), ownedPrevious)) {
                 idsByPreviousCategory.computeIfAbsent(change.previousCategoryId(), key -> new ArrayList<>()).add(change.transactionId());
                 restored.add(change.transactionId());
             } else {
@@ -90,12 +102,13 @@ public class RuleApplicationUndoService {
         List<AppliedMerchantChangeDto> changes = result.changes() == null ? List.of() : result.changes();
         Map<Long, Transaction> current = loadOwned(userId, changes.stream().map(AppliedMerchantChangeDto::transactionId).toList());
 
+        Set<Long> ownedPrevious = ownedMerchantIds(userId, changes);
         Map<Long, List<Long>> idsByPreviousMerchant = new LinkedHashMap<>();
         for (AppliedMerchantChangeDto change : changes) {
             Transaction transaction = current.get(change.transactionId());
             boolean untouchedSince = transaction != null && transaction.getMerchant() != null
                     && transaction.getMerchant().getId().equals(result.merchantId());
-            if (untouchedSince) {
+            if (untouchedSince && restorable(change.previousMerchantId(), ownedPrevious)) {
                 idsByPreviousMerchant.computeIfAbsent(change.previousMerchantId(), key -> new ArrayList<>()).add(change.transactionId());
                 restored.add(change.transactionId());
             } else {
@@ -105,6 +118,45 @@ public class RuleApplicationUndoService {
         idsByPreviousMerchant.forEach((previous, ids) ->
                 transactionRepository.restoreMerchant(userId, result.merchantId(), previous, ids));
         return deleteOwnedMerchantRule(userId, result.ruleId());
+    }
+
+    /**
+     * The previous categories named in the changes that are the user's own (PF-990). Categories are
+     * per user and few, so the user's whole list is read rather than a lookup by id.
+     *
+     * @param userId  the signed-in user
+     * @param changes the changes the request asks to undo
+     * @return the user's category ids; empty when every previous category is none
+     */
+    private Set<Long> ownedCategoryIds(Long userId, List<AppliedCategoryChangeDto> changes) {
+        if (changes.stream().map(AppliedCategoryChangeDto::previousCategoryId).allMatch(Objects::isNull)) {
+            return Set.of();
+        }
+        return categoryRepository.findByUserId(userId).stream().map(Category::getId).collect(Collectors.toSet());
+    }
+
+    /**
+     * The previous merchants named in the changes that are the user's own (PF-990).
+     *
+     * @param userId  the signed-in user
+     * @param changes the changes the request asks to undo
+     * @return the user's merchant ids among the previous ones
+     */
+    private Set<Long> ownedMerchantIds(Long userId, List<AppliedMerchantChangeDto> changes) {
+        Set<Long> previous = changes.stream().map(AppliedMerchantChangeDto::previousMerchantId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        return merchantRepository.findByIdsAndUserId(previous, userId).stream().map(Merchant::getId).collect(Collectors.toSet());
+    }
+
+    /**
+     * Whether a previous value may be put back: none, or one of the user's own.
+     *
+     * @param previousId the previous category or merchant id from the request, or null for none
+     * @param owned      the user's own ids among the request's previous ones
+     * @return true if restoring {@code previousId} cannot point the row at someone else's data
+     */
+    private static boolean restorable(Long previousId, Set<Long> owned) {
+        return previousId == null || owned.contains(previousId);
     }
 
     /** The user's own transactions among the ids, by id; ids that are not theirs are absent. */
