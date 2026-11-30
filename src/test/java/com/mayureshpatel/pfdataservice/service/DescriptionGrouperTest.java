@@ -18,6 +18,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("DescriptionGrouper Unit Tests")
 class DescriptionGrouperTest {
 
+    private static final String KROGER_FUEL_CTR = "kroger fuel ctr";
+    private static final String KROGER_FUEL = "kroger fuel";
+    private static final String KROGER = "kroger";
+
     private static TransactionDescriptionDto row(String description, long count) {
         return new TransactionDescriptionDto(description, count, null, null);
     }
@@ -47,7 +51,7 @@ class DescriptionGrouperTest {
 
             // assert & verify
             assertThat(groups).extracting(DescriptionGroupDto::key)
-                    .containsExactly("kroger", "kroger fuel ctr", "kroger fuel", "publix");
+                    .containsExactly(KROGER, KROGER_FUEL_CTR, KROGER_FUEL, "publix");
             DescriptionGroupDto kroger = groups.get(0);
             assertThat(kroger.variantCount()).isEqualTo(2);
             assertThat(kroger.transactionCount()).isEqualTo(205);
@@ -64,7 +68,7 @@ class DescriptionGrouperTest {
             List<TransactionDescriptionDto> rows = List.of();
 
             // act
-            List<DescriptionGroupDto> groups = DescriptionGrouper.group(rows, "kroger");
+            List<DescriptionGroupDto> groups = DescriptionGrouper.group(rows, KROGER);
 
             // assert & verify
             assertThat(groups).isEmpty();
@@ -86,8 +90,8 @@ class DescriptionGrouperTest {
             List<DescriptionGroupDto> groups = DescriptionGrouper.group(rows, null);
 
             // assert & verify
-            assertThat(groups.get(0).similarKeys()).containsExactly("kroger fuel", "kroger fuel ctr");
-            assertThat(groups.get(1).similarKeys()).containsExactly("kroger", "kroger fuel");
+            assertThat(groups.get(0).similarKeys()).containsExactly(KROGER_FUEL, KROGER_FUEL_CTR);
+            assertThat(groups.get(1).similarKeys()).containsExactly(KROGER, KROGER_FUEL);
             assertThat(groups.get(3).similarKeys()).isEmpty();
         }
 
@@ -101,8 +105,8 @@ class DescriptionGrouperTest {
             List<DescriptionGroupDto> groups = DescriptionGrouper.group(KROGER_FIXTURE, search);
 
             // assert & verify
-            assertThat(groups).extracting(DescriptionGroupDto::key).containsExactly("kroger");
-            assertThat(groups.get(0).similarKeys()).containsExactly("kroger fuel", "kroger fuel ctr");
+            assertThat(groups).extracting(DescriptionGroupDto::key).containsExactly(KROGER);
+            assertThat(groups.get(0).similarKeys()).containsExactly(KROGER_FUEL, KROGER_FUEL_CTR);
         }
     }
 
@@ -121,7 +125,7 @@ class DescriptionGrouperTest {
             List<DescriptionGroupDto> groups = DescriptionGrouper.group(KROGER_FIXTURE, search);
 
             // assert & verify
-            assertThat(groups).extracting(DescriptionGroupDto::key).containsExactly("kroger fuel ctr");
+            assertThat(groups).extracting(DescriptionGroupDto::key).containsExactly(KROGER_FUEL_CTR);
             assertThat(groups.get(0).variantCount()).isEqualTo(2);
             assertThat(groups.get(0).transactionCount()).isEqualTo(48);
         }
@@ -218,7 +222,7 @@ class DescriptionGrouperTest {
 
             // assert & verify
             assertThat(groups).extracting(DescriptionGroupDto::key)
-                    .containsExactly("kroger", "kroger fuel", "publix");
+                    .containsExactly(KROGER, KROGER_FUEL, "publix");
         }
 
         @Test

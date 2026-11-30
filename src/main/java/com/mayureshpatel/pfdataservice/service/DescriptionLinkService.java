@@ -8,7 +8,7 @@ import com.mayureshpatel.pfdataservice.dto.merchant.DescriptionLinkUndoResultDto
 import com.mayureshpatel.pfdataservice.exception.ResourceNotFoundException;
 import com.mayureshpatel.pfdataservice.repository.merchant.MerchantDescriptionLinkRepository;
 import com.mayureshpatel.pfdataservice.repository.merchant.MerchantRepository;
-import com.mayureshpatel.pfdataservice.repository.transaction.TransactionRepository;
+import com.mayureshpatel.pfdataservice.repository.transaction.TransactionDescriptionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -44,7 +44,7 @@ import java.util.Set;
 public class DescriptionLinkService {
 
     private final MerchantDescriptionLinkRepository descriptionLinkRepository;
-    private final TransactionRepository transactionRepository;
+    private final TransactionDescriptionRepository transactionDescriptionRepository;
     private final MerchantRepository merchantRepository;
 
     /**
@@ -81,7 +81,7 @@ public class DescriptionLinkService {
         }
         int moved = (int) changes.stream().filter(change -> change.previousMerchantId() != null).count();
 
-        List<Long> filled = transactionRepository.fillMerchantByNormalizedDescriptions(userId, merchantId, keys);
+        List<Long> filled = transactionDescriptionRepository.fillMerchantByNormalizedDescriptions(userId, merchantId, keys);
         if (filled.size() > DescriptionLinkResultDto.MAX_FILLED) {
             // too big to undo in one call: throwing rolls back the links and the fill
             throw new IllegalArgumentException("Linking these descriptions would fill more than "
@@ -121,7 +121,7 @@ public class DescriptionLinkService {
         int linksSkipped = result.linkChanges().size() - linksRestored;
 
         List<Long> ids = result.filledTransactionIds().stream().distinct().toList();
-        Set<Long> cleared = new HashSet<>(transactionRepository.clearMerchantIfCurrent(userId, merchantId, ids));
+        Set<Long> cleared = new HashSet<>(transactionDescriptionRepository.clearMerchantIfCurrent(userId, merchantId, ids));
         List<Long> skipped = ids.stream().filter(id -> !cleared.contains(id)).toList();
 
         log.info("undid description link to merchant {} for user {}: {} links restored, {} skipped, {} transactions cleared, {} skipped",

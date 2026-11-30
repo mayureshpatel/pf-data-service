@@ -5,6 +5,7 @@ import com.mayureshpatel.pfdataservice.dto.merchant.MerchantDto;
 import com.mayureshpatel.pfdataservice.dto.transaction.*;
 import com.mayureshpatel.pfdataservice.repository.transaction.specification.TransactionSpecification.TransactionFilter;
 import com.mayureshpatel.pfdataservice.security.CustomUserDetails;
+import com.mayureshpatel.pfdataservice.service.TransactionDescriptionService;
 import com.mayureshpatel.pfdataservice.service.TransactionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -39,6 +40,7 @@ import java.util.List;
 public class TransactionCrudController {
 
     private final TransactionService transactionService;
+    private final TransactionDescriptionService transactionDescriptionService;
 
     /**
      * Finds transaction pairs that look like transfers between the user's own accounts (e.g. a
@@ -294,7 +296,7 @@ public class TransactionCrudController {
             @RequestParam(required = false) String search,
             @RequestParam(defaultValue = "false") boolean unlinkedOnly,
             @PageableDefault(size = 20) Pageable pageable) {
-        return ResponseEntity.ok(transactionService.getDescriptions(userDetails.getId(), search, unlinkedOnly, pageable));
+        return ResponseEntity.ok(transactionDescriptionService.getDescriptions(userDetails.getId(), search, unlinkedOnly, pageable));
     }
 
     /**
@@ -319,6 +321,6 @@ public class TransactionCrudController {
             @RequestParam(required = false) String search,
             @RequestParam(defaultValue = "true") boolean unlinkedOnly,
             @PageableDefault(size = 20) Pageable pageable) {
-        return ResponseEntity.ok(transactionService.getDescriptionGroups(userDetails.getId(), search, unlinkedOnly, pageable));
+        return ResponseEntity.ok(transactionDescriptionService.getDescriptionGroups(userDetails.getId(), search, unlinkedOnly, pageable));
     }
 }

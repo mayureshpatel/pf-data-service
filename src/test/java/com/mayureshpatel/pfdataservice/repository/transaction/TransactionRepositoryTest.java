@@ -28,8 +28,8 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Optional;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -37,13 +37,19 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 /** Verifies {@code TransactionRepository} -- the largest and most heavily-queried repository in this codebase -- against a real PostgreSQL instance (via {@link BaseRepositoryTest}'s Testcontainers setup and a shared baseline fixture), exercising dynamic filtering, aggregation, and batch writes directly rather than mocking them. */
-@Import({TransactionRepository.class, TransactionReportRepository.class})
+@Import({TransactionRepository.class, TransactionReportRepository.class, TransactionDescriptionRepository.class})
 @DisplayName("TransactionRepository Integration Tests (PostgreSQL)")
 class TransactionRepositoryTest extends BaseRepositoryTest {
+
+    private static final String PARAM_USER_ID = "userId";
+    private static final String SOFT_DELETE_SQL = "update transactions set deleted_at = now() where id = :id";
     private static final String PARAM_ACCOUNT_ID = "accountId";
 
     @Autowired
     private TransactionRepository transactionRepository;
+
+    @Autowired
+    private TransactionDescriptionRepository transactionDescriptionRepository;
 
     @Autowired
     private TransactionReportRepository transactionReportRepository;
@@ -308,7 +314,7 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
         void shouldNotDuplicateRowsWhenTransactionHasMultipleTags() {
             // arrange -- assign a second tag to the same transaction (1001) already carrying tag 1
             jdbcClient.sql("insert into tags (id, user_id, name) values (999, :userId, 'Second Tag')")
-                    .param("userId", USER_ID)
+                    .param(PARAM_USER_ID, USER_ID)
                     .update();
             jdbcClient.sql("insert into transaction_tags (transaction_id, tag_id) values (1001, 999)")
                     .update();
@@ -1069,13 +1075,13 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
             jdbcClient.sql("""
                     insert into merchant_description_links (user_id, merchant_id, description, normalized_description)
                     values (:userId, 2, 'ZZG KROGER FUEL #1696', 'zzg kroger fuel #1696')
-                    """).param("userId", USER_ID).update();
+                    """).param(PARAM_USER_ID, USER_ID).update();
 
             // act
-            List<TransactionDescriptionDto> all = transactionRepository.findAllDescriptions(USER_ID, false).stream()
-                    .filter(d -> d.description().toLowerCase().startsWith("zzg")).toList();
-            List<TransactionDescriptionDto> unlinked = transactionRepository.findAllDescriptions(USER_ID, true).stream()
-                    .filter(d -> d.description().toLowerCase().startsWith("zzg")).toList();
+            List<TransactionDescriptionDto> all = transactionDescriptionRepository.findAllDescriptions(USER_ID, false).stream()
+                    .filter(d -> d.description().toLowerCase(Locale.ROOT).startsWith("zzg")).toList();
+            List<TransactionDescriptionDto> unlinked = transactionDescriptionRepository.findAllDescriptions(USER_ID, true).stream()
+                    .filter(d -> d.description().toLowerCase(Locale.ROOT).startsWith("zzg")).toList();
 
             // assert & verify
             assertEquals(2, all.size());
@@ -1093,7 +1099,7 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
             insertTransaction(1L, "ZZG Only Mine #1", 1);
 
             // act
-            List<TransactionDescriptionDto> other = transactionRepository.findAllDescriptions(2L, false);
+            List<TransactionDescriptionDto> other = transactionDescriptionRepository.findAllDescriptions(2L, false);
 
             // assert & verify
             assertTrue(other.stream().noneMatch(d -> d.description().startsWith("ZZG")));
@@ -1127,12 +1133,12 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
             insertTransaction(1L, "ZZA DELETED", "9.00", true);
 
             // act
-            List<DescriptionAmountDto> rows = transactionRepository.findDescriptionAmounts(USER_ID).stream()
+            List<DescriptionAmountDto> rows = transactionDescriptionRepository.findDescriptionAmounts(USER_ID).stream()
                     .filter(r -> r.description().startsWith("ZZA")).toList();
 
             // assert & verify
             assertEquals(2, rows.size());
-            assertTrue(rows.stream().allMatch(r -> r.description().equals("ZZA KROGER #1")));
+            assertTrue(rows.stream().allMatch(r -> "ZZA KROGER #1".equals(r.description())));
             assertTrue(rows.stream().anyMatch(r -> r.amount().compareTo(new BigDecimal("12.50")) == 0));
         }
 
@@ -1143,7 +1149,7 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
             insertTransaction(1L, "ZZA Only Mine", "1.00", false);
 
             // act
-            List<DescriptionAmountDto> other = transactionRepository.findDescriptionAmounts(2L);
+            List<DescriptionAmountDto> other = transactionDescriptionRepository.findDescriptionAmounts(2L);
 
             // assert & verify
             assertTrue(other.stream().noneMatch(r -> r.description().startsWith("ZZA")));
@@ -1178,7 +1184,7 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
                     insert into merchant_description_links (user_id, merchant_id, description, normalized_description)
                     values (:userId, :merchantId, :description, :normalized)
                     """)
-                    .param("userId", userId)
+                    .param(PARAM_USER_ID, userId)
                     .param("merchantId", merchantId)
                     .param(PARAM_DESCRIPTION, description)
                     .param("normalized", normalized)
@@ -1194,7 +1200,7 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
             insertTransaction(2L, "ZZQ CHICK-FIL-A  #1");
 
             // act
-            Page<TransactionDescriptionDto> result = transactionRepository.findDescriptions(
+            Page<TransactionDescriptionDto> result = transactionDescriptionRepository.findDescriptions(
                     USER_ID, SEARCH, false, PageRequest.of(0, 10));
 
             // assert & verify
@@ -1212,7 +1218,7 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
             insertLink(USER_ID, MERCHANT_AMAZON, "ZZQ Trail", "zzq trail");
 
             // act
-            List<TransactionDescriptionDto> result = transactionRepository.findDescriptions(
+            List<TransactionDescriptionDto> result = transactionDescriptionRepository.findDescriptions(
                     USER_ID, "zzq trail", false, PageRequest.of(0, 10)).getContent();
 
             // assert & verify
@@ -1229,7 +1235,7 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
             jdbcClient.sql("update transactions set deleted_at = now() where description = 'ZZQ Gone'").update();
 
             // act
-            Page<TransactionDescriptionDto> result = transactionRepository.findDescriptions(
+            Page<TransactionDescriptionDto> result = transactionDescriptionRepository.findDescriptions(
                     USER_ID, SEARCH, false, PageRequest.of(0, 10));
 
             // assert & verify
@@ -1244,12 +1250,12 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
             insertTransaction(4L, COSTCO);
             insertTransaction(4L, COSTCO);
             jdbcClient.sql("insert into merchants (id, user_id, name) values (900, :userId, 'Other Costco')")
-                    .param("userId", USER_2)
+                    .param(PARAM_USER_ID, USER_2)
                     .update();
             insertLink(USER_2, 900L, COSTCO, "zzq costco");
 
             // act
-            Page<TransactionDescriptionDto> result = transactionRepository.findDescriptions(
+            Page<TransactionDescriptionDto> result = transactionDescriptionRepository.findDescriptions(
                     USER_ID, SEARCH, false, PageRequest.of(0, 10));
 
             // assert & verify
@@ -1267,7 +1273,7 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
             insertLink(USER_ID, MERCHANT_AMAZON, LINKED_KEY, LINKED_KEY);
 
             // act
-            List<TransactionDescriptionDto> result = transactionRepository.findDescriptions(
+            List<TransactionDescriptionDto> result = transactionDescriptionRepository.findDescriptions(
                     USER_ID, SEARCH, false, PageRequest.of(0, 10)).getContent();
 
             // assert & verify
@@ -1287,9 +1293,9 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
             insertTransaction(1L, "ZZQ Fiftyx Off");
 
             // act
-            Page<TransactionDescriptionDto> literal = transactionRepository.findDescriptions(
+            Page<TransactionDescriptionDto> literal = transactionDescriptionRepository.findDescriptions(
                     USER_ID, "FIFTY%", false, PageRequest.of(0, 10));
-            Page<TransactionDescriptionDto> wildcard = transactionRepository.findDescriptions(
+            Page<TransactionDescriptionDto> wildcard = transactionDescriptionRepository.findDescriptions(
                     USER_ID, "%", false, PageRequest.of(0, 10));
 
             // assert & verify
@@ -1308,7 +1314,7 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
             insertLink(USER_ID, MERCHANT_AMAZON, LINKED_KEY, LINKED_KEY);
 
             // act
-            Page<TransactionDescriptionDto> result = transactionRepository.findDescriptions(
+            Page<TransactionDescriptionDto> result = transactionDescriptionRepository.findDescriptions(
                     USER_ID, SEARCH, true, PageRequest.of(0, 10));
 
             // assert & verify
@@ -1326,9 +1332,9 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
             insertTransaction(1L, "ZZQ C");
 
             // act
-            Page<TransactionDescriptionDto> first = transactionRepository.findDescriptions(
+            Page<TransactionDescriptionDto> first = transactionDescriptionRepository.findDescriptions(
                     USER_ID, SEARCH, false, PageRequest.of(0, 2));
-            Page<TransactionDescriptionDto> second = transactionRepository.findDescriptions(
+            Page<TransactionDescriptionDto> second = transactionDescriptionRepository.findDescriptions(
                     USER_ID, SEARCH, false, PageRequest.of(1, 2));
 
             // assert & verify
@@ -1451,7 +1457,7 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
             // arrange
             insertTransaction(1L, "ZZQ Kept");
             long goneId = insertTransaction(1L, "ZZQ Gone");
-            jdbcClient.sql("update transactions set deleted_at = now() where id = :id")
+            jdbcClient.sql(SOFT_DELETE_SQL)
                     .param("id", goneId).update();
 
             // act
@@ -1539,7 +1545,7 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
             insert(1L, null, "ZZM Mine");
             insert(1L, 1L, "ZZM Has Merchant");
             long gone = insert(1L, null, "ZZM Gone");
-            jdbcClient.sql("update transactions set deleted_at = now() where id = :id").param("id", gone).update();
+            jdbcClient.sql(SOFT_DELETE_SQL).param("id", gone).update();
             insert(4L, null, "ZZM Theirs");
 
             // act
@@ -1557,7 +1563,7 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
             long taken = insert(1L, 2L, "ZZM Taken");
             long theirs = insert(4L, null, "ZZM Theirs");
             long gone = insert(1L, null, "ZZM Gone");
-            jdbcClient.sql("update transactions set deleted_at = now() where id = :id").param("id", gone).update();
+            jdbcClient.sql(SOFT_DELETE_SQL).param("id", gone).update();
 
             // act
             int changed = transactionRepository.assignMerchantsWhereMissing(USER_ID,
@@ -1600,10 +1606,10 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
             long taken = insert(1L, 2L, "ZZM Fill #1");
             long theirs = insert(4L, null, "ZZM Fill #1");
             long gone = insert(1L, null, "ZZM Fill #1");
-            jdbcClient.sql("update transactions set deleted_at = now() where id = :id").param("id", gone).update();
+            jdbcClient.sql(SOFT_DELETE_SQL).param("id", gone).update();
 
             // act
-            List<Long> filled = transactionRepository.fillMerchantByNormalizedDescriptions(USER_ID, 3L, List.of("zzm fill #1"));
+            List<Long> filled = transactionDescriptionRepository.fillMerchantByNormalizedDescriptions(USER_ID, 3L, List.of("zzm fill #1"));
 
             // assert & verify
             assertEquals(List.of(open, nbsp), filled.stream().sorted().toList());
@@ -1613,7 +1619,7 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
             assertEquals(2L, merchantOf(taken));
             assertNull(merchantOf(theirs));
             assertNull(merchantOf(gone));
-            assertTrue(transactionRepository.fillMerchantByNormalizedDescriptions(USER_ID, 3L, List.of()).isEmpty());
+            assertTrue(transactionDescriptionRepository.fillMerchantByNormalizedDescriptions(USER_ID, 3L, List.of()).isEmpty());
         }
 
         @Test
@@ -1625,14 +1631,14 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
             long theirs = insert(4L, 3L, "ZZM Clear C");
 
             // act
-            List<Long> cleared = transactionRepository.clearMerchantIfCurrent(USER_ID, 3L, List.of(kept, changed, theirs));
+            List<Long> cleared = transactionDescriptionRepository.clearMerchantIfCurrent(USER_ID, 3L, List.of(kept, changed, theirs));
 
             // assert & verify
             assertEquals(List.of(kept), cleared);
             assertNull(merchantOf(kept));
             assertEquals(2L, merchantOf(changed));
             assertEquals(3L, merchantOf(theirs));
-            assertTrue(transactionRepository.clearMerchantIfCurrent(USER_ID, 3L, List.of()).isEmpty());
+            assertTrue(transactionDescriptionRepository.clearMerchantIfCurrent(USER_ID, 3L, List.of()).isEmpty());
         }
 
         @Test
