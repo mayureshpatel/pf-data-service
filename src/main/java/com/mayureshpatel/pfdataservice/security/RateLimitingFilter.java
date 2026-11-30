@@ -2,10 +2,13 @@ package com.mayureshpatel.pfdataservice.security;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.mayureshpatel.pfdataservice.config.RateLimitProperties;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -14,12 +17,11 @@ import java.io.IOException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+@Slf4j
 @Component
+@EnableConfigurationProperties(RateLimitProperties.class)
 public class RateLimitingFilter extends OncePerRequestFilter {
 
-    private static final int MAX_REQUESTS_PER_MINUTE = 10;
-    private static final int MAX_REGISTER_REQUESTS_PER_MINUTE = 5;
-    static final int MAX_REFRESH_REQUESTS_PER_MINUTE = 60;
     private static final String REGISTER_PATH = "/api/v1/auth/register";
     private static final String REFRESH_PATH = "/api/v1/auth/refresh";
 
@@ -27,6 +29,12 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             .expireAfterAccess(5, TimeUnit.MINUTES)
             .maximumSize(10000)
             .build();
+
+    private final RateLimitProperties limits;
+
+    public RateLimitingFilter(RateLimitProperties limits) {
+        this.limits = limits;
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
@@ -40,6 +48,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             TokenBucket bucket = buckets.get(bucketKey, k -> new TokenBucket(limit));
 
             if (!bucket.tryConsume()) {
+                log.warn("Rate limit of {}/min reached for {} from {}", limit, path, getClientIp(request));
                 response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
                 response.getWriter().write("Too many authentication attempts. Please try again later.");
                 return;
@@ -51,9 +60,9 @@ public class RateLimitingFilter extends OncePerRequestFilter {
 
     private int limitFor(String path) {
         if (REGISTER_PATH.equals(path)) {
-            return MAX_REGISTER_REQUESTS_PER_MINUTE;
+            return limits.registerPerMinute();
         }
-        return REFRESH_PATH.equals(path) ? MAX_REFRESH_REQUESTS_PER_MINUTE : MAX_REQUESTS_PER_MINUTE;
+        return REFRESH_PATH.equals(path) ? limits.refreshPerMinute() : limits.authPerMinute();
     }
 
     private String getClientIp(HttpServletRequest request) {

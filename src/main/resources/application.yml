@@ -28,6 +28,11 @@ spring:
       expiration: ${JWT_EXPIRATION:900000}
 
 app:
+  security:
+    rate-limit:
+      auth-per-minute: ${RATE_LIMIT_AUTH_PER_MINUTE:10}
+      register-per-minute: ${RATE_LIMIT_REGISTER_PER_MINUTE:5}
+      refresh-per-minute: ${RATE_LIMIT_REFRESH_PER_MINUTE:60}
   session:
     refresh:
       remember-me-idle: ${REFRESH_REMEMBER_ME_IDLE:14d}
