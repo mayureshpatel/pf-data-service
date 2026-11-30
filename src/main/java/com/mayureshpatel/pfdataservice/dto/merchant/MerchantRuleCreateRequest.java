@@ -18,12 +18,6 @@ import lombok.ToString;
 import java.math.BigDecimal;
 import java.util.List;
 
-/**
- * The request payload for creating a merchant rule (PF-904): matches transaction descriptions
- * against {@code keywords} per {@code matchType}, optionally narrowed by an amount range, and
- * points at {@code merchantId} when it matches. The owner is the signed-in user, never a body
- * field. A null {@code matchType} defaults to {@code OR} and a null {@code priority} to 0.
- */
 @Getter
 @Builder(toBuilder = true)
 @ToString
@@ -49,9 +43,6 @@ public class MerchantRuleCreateRequest {
     @PositiveOrZero(message = "Maximum amount must be a positive number or zero.")
     private final BigDecimal maxAmount;
 
-    /**
-     * @return true unless both bounds are set and the minimum exceeds the maximum
-     */
     @JsonIgnore
     @Schema(hidden = true)
     @AssertTrue(message = "Minimum amount cannot exceed maximum amount.")

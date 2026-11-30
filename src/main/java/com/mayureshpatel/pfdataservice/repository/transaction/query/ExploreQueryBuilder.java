@@ -8,11 +8,6 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * Builds the Reports explorer's aggregation SQL. Groupings come from a closed enum and map to fixed
- * SQL fragments here; every filter value is a named parameter, so no request text can reach the SQL.
- * Callers add {@code userId}, {@code start} and {@code end} to the returned parameters.
- */
 @NoArgsConstructor(access = lombok.AccessLevel.PRIVATE)
 public final class ExploreQueryBuilder {
 
@@ -36,22 +31,9 @@ public final class ExploreQueryBuilder {
               and transactions.date < :end
             """;
 
-    /**
-     * The built SQL and the filter parameters it uses.
-     *
-     * @param sql    the SQL text
-     * @param params the named filter parameters (not including the user id and window)
-     */
     public record BuiltQuery(String sql, Map<String, Object> params) {
     }
 
-    /**
-     * Builds the grouped income/expense query.
-     *
-     * @param groupBy the grouping
-     * @param filter  the stacked filters
-     * @return the SQL and its filter parameters
-     */
     public static BuiltQuery build(ExploreGroupBy groupBy, ExploreFilter filter) {
         Map<String, Object> params = new HashMap<>();
         String key = keyExpression(groupBy);
@@ -72,12 +54,6 @@ public final class ExploreQueryBuilder {
         return new BuiltQuery(sql, params);
     }
 
-    /**
-     * Builds the query counting the transactions the explorer leaves out (transfers and adjustments).
-     *
-     * @param filter the stacked filters
-     * @return the SQL and its filter parameters
-     */
     public static BuiltQuery buildExcludedCount(ExploreFilter filter) {
         Map<String, Object> params = new HashMap<>();
         String sql = COUNT_SELECT
@@ -88,13 +64,6 @@ public final class ExploreQueryBuilder {
         return new BuiltQuery(sql, params);
     }
 
-    /**
-     * Builds the query listing the transactions behind an explorer number, newest first. The caller adds
-     * {@code types} (the transaction types to include), {@code limit} and {@code offset}.
-     *
-     * @param filter the stacked filters
-     * @return the SQL and its filter parameters
-     */
     public static BuiltQuery buildTransactionList(ExploreFilter filter) {
         Map<String, Object> params = new HashMap<>();
         String sql = "select transactions.id as id,\n"
@@ -115,13 +84,6 @@ public final class ExploreQueryBuilder {
         return new BuiltQuery(sql, params);
     }
 
-    /**
-     * Builds the query counting the transactions {@link #buildTransactionList} would page through. The
-     * caller adds {@code types}.
-     *
-     * @param filter the stacked filters
-     * @return the SQL and its filter parameters
-     */
     public static BuiltQuery buildTransactionCount(ExploreFilter filter) {
         Map<String, Object> params = new HashMap<>();
         String sql = COUNT_SELECT

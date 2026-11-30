@@ -21,7 +21,6 @@ import java.time.ZoneOffset;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** The explorer's totals must equal what the Dashboard reports for the same period and definition. */
 @Import({ExploreService.class, ExploreRepository.class, TransactionReportRepository.class})
 @DisplayName("Explorer and Dashboard parity (PostgreSQL)")
 class ExploreParityTest extends BaseRepositoryTest {
@@ -51,7 +50,6 @@ class ExploreParityTest extends BaseRepositoryTest {
     @Test
     @DisplayName("should equal the Dashboard's expense and income totals for the same period")
     void shouldEqualDashboardTotals() {
-        // act & assert & verify
         BigDecimal expense = dashboard(TransactionType.EXPENSE);
         BigDecimal income = dashboard(TransactionType.INCOME);
         assertTrue(expense.signum() > 0, "the baseline must have expenses in the window");

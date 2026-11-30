@@ -18,7 +18,7 @@ This skill guides the generation of unit tests for custom exception classes.
     -   Test every constructor explicitly.
     -   Verify message formatting for dynamic exceptions.
     -   Verify root cause preservation.
-    -   Follow the AAA pattern with `// arrange`, `// act`, `// assert & verify` comments.
+    -   Follow the AAA pattern, separating the arrange, act and assert sections with a single blank line. Do not write comments of any kind (no `// arrange` labels, no Javadoc); Checkstyle fails the build on them.
 6.  **Validate**: Run the tests and check JaCoCo coverage.
 
 ## 🚨 Gotchas
@@ -39,7 +39,7 @@ This skill guides the generation of unit tests for custom exception classes.
 
 -   **Fast Execution**: Tests must be pure JUnit 5 tests without Spring overhead.
 -   **100% Coverage**: Every constructor must be exercised in at least one test case.
--   **Readability**: Use `@DisplayName` and explicit AAA comments.
+-   **Readability**: Use `@DisplayName` and blank-line-separated AAA sections; no comments.
 -   **Handler coverage**: If a corresponding `@ExceptionHandler` exists or is needed, add/update
     its test in `GlobalExceptionHandlerTest.java` as part of the same change — not a separate,
     optional follow-up.

@@ -12,14 +12,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Set;
 
-/**
- * Maps a JDBC {@link ResultSet} row to an {@link Account}. The static, prefixed
- * {@link #mapRow(ResultSet, String)} overload (as opposed to the plain {@link RowMapper} method)
- * is what lets a query embed an account's columns under a prefix (e.g. {@code account_id}) when
- * joining it into a richer result -- every column read is also guarded by
- * {@code hasColumn}/{@code getAvailableColumns}, so a query that doesn't select every account
- * column still maps whatever subset it does select rather than throwing.
- */
 @Component
 public class AccountRowMapper extends JdbcMapperUtils implements RowMapper<Account> {
 
@@ -28,14 +20,6 @@ public class AccountRowMapper extends JdbcMapperUtils implements RowMapper<Accou
         return mapRow(rs, "");
     }
 
-    /**
-     * Maps a ResultSet row to an Account object with prefix support.
-     *
-     * @param rs     the ResultSet containing the row data
-     * @param prefix the prefix to use for column names
-     * @return the mapped Account object
-     * @throws SQLException if an error occurs while accessing the ResultSet
-     */
     public static Account mapRow(ResultSet rs, String prefix) throws SQLException {
         String safePrefix = normalizePrefix(prefix);
         Set<String> availableColumns = getAvailableColumns(rs);
@@ -52,26 +36,15 @@ public class AccountRowMapper extends JdbcMapperUtils implements RowMapper<Accou
         return builder.build();
     }
 
-    /**
-     * The one required column (PF-809: extracted from {@link #mapRow(ResultSet, String)}) --
-     * {@code null} whether the column is simply absent from the query or present but itself
-     * {@code null}, since either way there's no account to map.
-     */
     private static Long requireId(ResultSet rs, String safePrefix, Set<String> availableColumns) throws SQLException {
         return hasColumn(safePrefix + "id", availableColumns) ? getLongOrNull(rs, safePrefix + "id") : null;
     }
 
-    /**
-     * Every column besides {@code id} and the audit trail, each independently optional
-     * (PF-809: extracted from {@link #mapRow(ResultSet, String)}); split into identity columns
-     * and balance columns to keep each half small.
-     */
     private static void mapOptionalFields(Account.AccountBuilder builder, ResultSet rs, String safePrefix, Set<String> availableColumns) throws SQLException {
         mapIdentityFields(builder, rs, safePrefix, availableColumns);
         mapBalanceFields(builder, rs, safePrefix, availableColumns);
     }
 
-    /** The owner, name, type, current balance, currency and bank columns, each independently optional. */
     private static void mapIdentityFields(Account.AccountBuilder builder, ResultSet rs, String safePrefix, Set<String> availableColumns) throws SQLException {
         if (hasColumn(safePrefix + "user_id", availableColumns)) {
             builder.userId(getLongOrNull(rs, safePrefix + "user_id"));
@@ -93,7 +66,6 @@ public class AccountRowMapper extends JdbcMapperUtils implements RowMapper<Accou
         }
     }
 
-    /** The balance mode, money-in, latest recorded balance and version columns, each independently optional. */
     private static void mapBalanceFields(Account.AccountBuilder builder, ResultSet rs, String safePrefix, Set<String> availableColumns) throws SQLException {
         if (hasColumn(safePrefix + "balance_mode", availableColumns)) {
             String mode = rs.getString(safePrefix + "balance_mode");

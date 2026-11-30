@@ -29,7 +29,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Verifies {@link RefreshTokenService} issue, renew, revoke and purge rules against a fixed clock and mocked repositories. */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("RefreshTokenService Tests")
 class RefreshTokenServiceTest {
@@ -61,7 +60,6 @@ class RefreshTokenServiceTest {
                 .rememberMe(rememberMe).idleExpiresAt(idle).absoluteExpiresAt(absolute).revokedAt(revoked).build();
     }
 
-    /** Issuing stores only a hash and the right expiries per mode. */
     @Nested
     @DisplayName("issue")
     class IssueTests {
@@ -69,13 +67,10 @@ class RefreshTokenServiceTest {
         @Test
         @DisplayName("should store only the hash and use remember-me windows with a cookie max-age")
         void shouldIssueRememberMe() {
-            // arrange
             ArgumentCaptor<RefreshToken> captor = ArgumentCaptor.forClass(RefreshToken.class);
 
-            // act
             IssuedRefreshToken issued = service.issue(user, true);
 
-            // assert & verify
             verify(refreshTokenRepository).insert(captor.capture(), eq(NOW));
             RefreshToken saved = captor.getValue();
             assertThat(saved.getTokenHash()).isEqualTo(RefreshTokenService.hash(issued.rawToken())).isNotEqualTo(issued.rawToken());
@@ -92,13 +87,10 @@ class RefreshTokenServiceTest {
         @Test
         @DisplayName("should use session-only windows and no cookie max-age")
         void shouldIssueSessionOnly() {
-            // arrange
             ArgumentCaptor<RefreshToken> captor = ArgumentCaptor.forClass(RefreshToken.class);
 
-            // act
             IssuedRefreshToken issued = service.issue(user, false);
 
-            // assert & verify
             verify(refreshTokenRepository).insert(captor.capture(), eq(NOW));
             assertThat(captor.getValue().isRememberMe()).isFalse();
             assertThat(captor.getValue().getIdleExpiresAt()).isEqualTo(NOW.plusHours(8));
@@ -110,16 +102,13 @@ class RefreshTokenServiceTest {
         @Test
         @DisplayName("should generate a different token each time")
         void shouldGenerateUniqueTokens() {
-            // act
             String first = service.issue(user, false).rawToken();
             String second = service.issue(user, false).rawToken();
 
-            // assert & verify
             assertThat(first).isNotEqualTo(second);
         }
     }
 
-    /** Renewing accepts only live tokens of existing users and slides idle without rotating. */
     @Nested
     @DisplayName("renew")
     class RenewTests {
@@ -127,15 +116,12 @@ class RefreshTokenServiceTest {
         @Test
         @DisplayName("should slide the idle expiry and return the user")
         void shouldRenew() {
-            // arrange
             when(refreshTokenRepository.findByTokenHash(RefreshTokenService.hash(RAW)))
                     .thenReturn(Optional.of(stored(false, NOW.plusHours(1), NOW.plusHours(20), null)));
             when(userRepository.findById(1L)).thenReturn(Optional.of(user));
 
-            // act
             Optional<RenewedRefreshToken> result = service.renew(RAW);
 
-            // assert & verify
             assertThat(result).isPresent();
             assertThat(result.get().user()).isSameAs(user);
             assertThat(result.get().rememberMe()).isFalse();
@@ -146,26 +132,21 @@ class RefreshTokenServiceTest {
         @Test
         @DisplayName("should never slide idle beyond the absolute expiry")
         void shouldCapAtAbsolute() {
-            // arrange
             OffsetDateTime absolute = NOW.plusHours(2);
             when(refreshTokenRepository.findByTokenHash(RefreshTokenService.hash(RAW)))
                     .thenReturn(Optional.of(stored(true, NOW.plusHours(1), absolute, null)));
             when(userRepository.findById(1L)).thenReturn(Optional.of(user));
 
-            // act
             service.renew(RAW);
 
-            // assert & verify
             verify(refreshTokenRepository).touch(TOKEN_ID, NOW, absolute);
         }
 
         @Test
         @DisplayName("should reject an unknown, null or blank token")
         void shouldRejectUnknown() {
-            // arrange
             when(refreshTokenRepository.findByTokenHash(any())).thenReturn(Optional.empty());
 
-            // act & assert & verify
             assertThat(service.renew(RAW)).isEmpty();
             assertThat(service.renew(null)).isEmpty();
             assertThat(service.renew(" ")).isEmpty();
@@ -175,11 +156,9 @@ class RefreshTokenServiceTest {
         @Test
         @DisplayName("should reject a token past its idle expiry")
         void shouldRejectIdleExpired() {
-            // arrange
             when(refreshTokenRepository.findByTokenHash(any()))
                     .thenReturn(Optional.of(stored(true, NOW, NOW.plusDays(5), null)));
 
-            // act & assert & verify
             assertThat(service.renew(RAW)).isEmpty();
             verify(refreshTokenRepository, never()).touch(anyLong(), any(), any());
         }
@@ -187,11 +166,9 @@ class RefreshTokenServiceTest {
         @Test
         @DisplayName("should reject a token past its absolute expiry")
         void shouldRejectAbsoluteExpired() {
-            // arrange
             when(refreshTokenRepository.findByTokenHash(any()))
                     .thenReturn(Optional.of(stored(true, NOW.plusDays(1), NOW.minusSeconds(1), null)));
 
-            // act & assert & verify
             assertThat(service.renew(RAW)).isEmpty();
             verify(refreshTokenRepository, never()).touch(anyLong(), any(), any());
         }
@@ -199,11 +176,9 @@ class RefreshTokenServiceTest {
         @Test
         @DisplayName("should reject a revoked token")
         void shouldRejectRevoked() {
-            // arrange
             when(refreshTokenRepository.findByTokenHash(any()))
                     .thenReturn(Optional.of(stored(true, NOW.plusDays(1), NOW.plusDays(2), NOW.minusHours(1))));
 
-            // act & assert & verify
             assertThat(service.renew(RAW)).isEmpty();
             verify(refreshTokenRepository, never()).touch(anyLong(), any(), any());
         }
@@ -211,18 +186,15 @@ class RefreshTokenServiceTest {
         @Test
         @DisplayName("should reject a token whose user no longer exists")
         void shouldRejectDeletedUser() {
-            // arrange
             when(refreshTokenRepository.findByTokenHash(any()))
                     .thenReturn(Optional.of(stored(true, NOW.plusDays(1), NOW.plusDays(2), null)));
             when(userRepository.findById(1L)).thenReturn(Optional.empty());
 
-            // act & assert & verify
             assertThat(service.renew(RAW)).isEmpty();
             verify(refreshTokenRepository, never()).touch(anyLong(), any(), any());
         }
     }
 
-    /** Revoking and purging delegate with the clock's time. */
     @Nested
     @DisplayName("revoke and purge")
     class RevokeAndPurgeTests {
@@ -230,13 +202,11 @@ class RefreshTokenServiceTest {
         @Test
         @DisplayName("should revoke by hash and be a no-op for a blank token")
         void shouldRevoke() {
-            // act
             service.revoke(RAW);
             service.revoke(RAW);
             service.revoke(null);
             service.revoke("");
 
-            // assert & verify
             verify(refreshTokenRepository, org.mockito.Mockito.times(2)).revokeByTokenHash(RefreshTokenService.hash(RAW), NOW);
             verify(refreshTokenRepository, never()).revokeByTokenHash(eq(RefreshTokenService.hash("")), any());
         }
@@ -244,13 +214,10 @@ class RefreshTokenServiceTest {
         @Test
         @DisplayName("should purge rows expired or revoked more than a day ago")
         void shouldPurge() {
-            // arrange
             when(refreshTokenRepository.deleteExpiredOrRevokedBefore(NOW.minusDays(1))).thenReturn(3);
 
-            // act
             int deleted = service.purgeExpired();
 
-            // assert & verify
             assertThat(deleted).isEqualTo(3);
             verify(refreshTokenRepository).deleteExpiredOrRevokedBefore(NOW.minusDays(1));
         }

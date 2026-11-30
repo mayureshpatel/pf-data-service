@@ -21,10 +21,6 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Verifies {@code ExploreRepository} against a real PostgreSQL instance. Every test inserts its own
- * transactions in 2031, far from the baseline fixture's dates, so the expected totals are exact.
- */
 @Import(ExploreRepository.class)
 @DisplayName("ExploreRepository Integration Tests (PostgreSQL)")
 class ExploreRepositoryTest extends BaseRepositoryTest {
@@ -93,7 +89,6 @@ class ExploreRepositoryTest extends BaseRepositoryTest {
         assertEquals(0, new BigDecimal(expected).compareTo(actual), "expected " + expected + " but was " + actual);
     }
 
-    /** Groceries 100 and 50 (Whole Foods, tags Vacation+Work and Vacation), Dining Out 30 (no merchant), an uncategorized 20 (Amazon, savings), Rent 1500, a salary of 3000, a transfer pair, an adjustment, a deleted row and another user's row. */
     @BeforeEach
     void seed() {
         long t1 = insert(CHECKING, GROCERIES, 1L, EXPENSE, AMOUNT_100, utc(2031, 3, 5));
@@ -116,10 +111,8 @@ class ExploreRepositoryTest extends BaseRepositoryTest {
     @Test
     @DisplayName("should total expense and income per category with parents rolled up")
     void shouldRollUpCategoriesToParents() {
-        // act
         List<ExploreRowData> rows = repository.findGroups(USER_1, ExploreGroupBy.CATEGORY, ExploreFilter.none(), YEAR_2031);
 
-        // assert & verify
         assertMoney("180.00", row(rows, String.valueOf(FOOD)).expense());
         assertEquals(3L, row(rows, String.valueOf(FOOD)).expenseCount());
         assertMoney(AMOUNT_1500, row(rows, String.valueOf(HOUSING)).expense());
@@ -130,10 +123,8 @@ class ExploreRepositoryTest extends BaseRepositoryTest {
     @Test
     @DisplayName("should return Uncategorized as its own group")
     void shouldReturnUncategorizedGroup() {
-        // act
         List<ExploreRowData> rows = repository.findGroups(USER_1, ExploreGroupBy.CATEGORY, ExploreFilter.none(), YEAR_2031);
 
-        // assert & verify
         ExploreRowData uncategorized = row(rows, null);
         assertEquals("Uncategorized", uncategorized.label());
         assertMoney(AMOUNT_20, uncategorized.expense());
@@ -142,13 +133,10 @@ class ExploreRepositoryTest extends BaseRepositoryTest {
     @Test
     @DisplayName("should list subcategories under a parent filter")
     void shouldListSubcategoriesUnderParentFilter() {
-        // arrange
         ExploreFilter food = new ExploreFilter(List.of(), FOOD, false, null, false, null, false, null, null);
 
-        // act
         List<ExploreRowData> rows = repository.findGroups(USER_1, ExploreGroupBy.SUBCATEGORY, food, YEAR_2031);
 
-        // assert & verify
         assertEquals(2, rows.size());
         assertMoney(AMOUNT_150, row(rows, String.valueOf(GROCERIES)).expense());
         assertMoney(AMOUNT_30, row(rows, String.valueOf(DINING_OUT)).expense());
@@ -157,10 +145,8 @@ class ExploreRepositoryTest extends BaseRepositoryTest {
     @Test
     @DisplayName("should group by merchant with No merchant as its own group")
     void shouldGroupByMerchantWithNoMerchantGroup() {
-        // act
         List<ExploreRowData> rows = repository.findGroups(USER_1, ExploreGroupBy.MERCHANT, ExploreFilter.none(), YEAR_2031);
 
-        // assert & verify
         assertMoney(AMOUNT_150, row(rows, "1").expense());
         assertMoney(AMOUNT_20, row(rows, "2").expense());
         ExploreRowData none = row(rows, null);
@@ -172,10 +158,8 @@ class ExploreRepositoryTest extends BaseRepositoryTest {
     @Test
     @DisplayName("should count a transaction under each of its tags and under No tag when it has none")
     void shouldCountATransactionUnderEachTag() {
-        // act
         List<ExploreRowData> rows = repository.findGroups(USER_1, ExploreGroupBy.TAG, ExploreFilter.none(), YEAR_2031);
 
-        // assert & verify
         assertMoney(AMOUNT_150, row(rows, "1").expense());
         assertEquals(2L, row(rows, "1").expenseCount());
         assertMoney(AMOUNT_100, row(rows, "2").expense());
@@ -186,10 +170,8 @@ class ExploreRepositoryTest extends BaseRepositoryTest {
     @Test
     @DisplayName("should group by account")
     void shouldGroupByAccount() {
-        // act
         List<ExploreRowData> rows = repository.findGroups(USER_1, ExploreGroupBy.ACCOUNT, ExploreFilter.none(), YEAR_2031);
 
-        // assert & verify
         assertMoney("1680.00", row(rows, String.valueOf(CHECKING)).expense());
         assertMoney(AMOUNT_20, row(rows, String.valueOf(SAVINGS)).expense());
         assertEquals("Main Checking", row(rows, String.valueOf(CHECKING)).label());
@@ -198,29 +180,24 @@ class ExploreRepositoryTest extends BaseRepositoryTest {
     @Test
     @DisplayName("should bucket by month, week and day of week in UTC")
     void shouldBucketByTime() {
-        // act
         List<ExploreRowData> months = repository.findGroups(USER_1, ExploreGroupBy.MONTH, ExploreFilter.none(), YEAR_2031);
         List<ExploreRowData> weeks = repository.findGroups(USER_1, ExploreGroupBy.WEEK, ExploreFilter.none(), YEAR_2031);
         List<ExploreRowData> days = repository.findGroups(USER_1, ExploreGroupBy.DAY_OF_WEEK, ExploreFilter.none(), YEAR_2031);
 
-        // assert & verify
         assertEquals(List.of("2031-03-01", "2031-04-01"), months.stream().map(ExploreRowData::key).toList());
         assertMoney(AMOUNT_150, row(months, "2031-03-01").expense());
         assertMoney("1550.00", row(months, "2031-04-01").expense());
         LocalDate firstMonday = LocalDate.of(2031, 3, 5).with(java.time.DayOfWeek.MONDAY);
         assertMoney(AMOUNT_100, row(weeks, firstMonday.toString()).expense());
         int wednesday = LocalDate.of(2031, 3, 5).getDayOfWeek().getValue();
-        // Mar 5 and Apr 2, 2031 are both Wednesdays: 100 + 30
         assertMoney("130.00", row(days, String.valueOf(wednesday)).expense());
     }
 
     @Test
     @DisplayName("should exclude transfers, adjustments, soft-deleted rows and other users' rows")
     void shouldExcludeWhatDoesNotCount() {
-        // act
         List<ExploreRowData> rows = repository.findGroups(USER_1, ExploreGroupBy.CATEGORY, ExploreFilter.none(), YEAR_2031);
 
-        // assert & verify
         BigDecimal expense = rows.stream().map(ExploreRowData::expense).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal income = rows.stream().map(ExploreRowData::income).reduce(BigDecimal.ZERO, BigDecimal::add);
         assertMoney("1700.00", expense);
@@ -232,7 +209,6 @@ class ExploreRepositoryTest extends BaseRepositoryTest {
     @Test
     @DisplayName("should apply every filter together")
     void shouldApplyEveryFilterTogether() {
-        // act
         List<ExploreRowData> byAccountAndNoMerchant = repository.findGroups(USER_1, ExploreGroupBy.CATEGORY,
                 new ExploreFilter(List.of(CHECKING), FOOD, false, null, true, null, false, null, null), YEAR_2031);
         List<ExploreRowData> byTag = repository.findGroups(USER_1, ExploreGroupBy.CATEGORY,
@@ -246,7 +222,6 @@ class ExploreRepositoryTest extends BaseRepositoryTest {
         List<ExploreRowData> byUncategorized = repository.findGroups(USER_1, ExploreGroupBy.MERCHANT,
                 new ExploreFilter(List.of(), null, true, null, false, null, false, null, null), YEAR_2031);
 
-        // assert & verify
         assertMoney(AMOUNT_30, row(byAccountAndNoMerchant, String.valueOf(FOOD)).expense());
         assertMoney(AMOUNT_150, row(byTag, String.valueOf(FOOD)).expense());
         assertEquals(2L, row(byTag, String.valueOf(FOOD)).expenseCount());
@@ -260,13 +235,10 @@ class ExploreRepositoryTest extends BaseRepositoryTest {
     @Test
     @DisplayName("should respect the half-open window at the boundaries")
     void shouldRespectHalfOpenWindow() {
-        // arrange -- t1 sits exactly at the start (included), t2 exactly at the end (excluded)
         DateWindow window = new DateWindow(utc(2031, 3, 5), utc(2031, 3, 20));
 
-        // act
         List<ExploreRowData> rows = repository.findGroups(USER_1, ExploreGroupBy.CATEGORY, ExploreFilter.none(), window);
 
-        // assert & verify
         assertEquals(1, rows.size());
         assertMoney(AMOUNT_100, rows.get(0).expense());
     }
@@ -274,7 +246,6 @@ class ExploreRepositoryTest extends BaseRepositoryTest {
     @Test
     @DisplayName("should count the excluded transfers and adjustments")
     void shouldCountExcluded() {
-        // act & assert & verify
         assertEquals(3L, repository.countExcluded(USER_1, ExploreFilter.none(), YEAR_2031));
         assertEquals(2L, repository.countExcluded(USER_1,
                 new ExploreFilter(List.of(CHECKING), null, false, null, false, null, false, null, null), YEAR_2031));
@@ -284,15 +255,12 @@ class ExploreRepositoryTest extends BaseRepositoryTest {
     @Test
     @DisplayName("should list exactly the transactions behind a group's number, newest first")
     void shouldListTheTransactionsBehindANumber() {
-        // arrange
         ExploreFilter groceries = new ExploreFilter(List.of(), GROCERIES, false, null, false, null, false, null, null);
 
-        // act
         org.springframework.data.domain.Page<ExploreTransactionDto> page = repository.findTransactions(
                 USER_1, groceries, YEAR_2031, List.of(EXPENSE), org.springframework.data.domain.PageRequest.of(0, 20));
         List<ExploreRowData> group = repository.findGroups(USER_1, ExploreGroupBy.SUBCATEGORY, groceries, YEAR_2031);
 
-        // assert & verify
         assertEquals(2, page.getTotalElements());
         assertEquals(List.of(new BigDecimal("50.00"), new BigDecimal("100.00")),
                 page.getContent().stream().map(t -> t.amount().setScale(2)).toList());
@@ -308,13 +276,11 @@ class ExploreRepositoryTest extends BaseRepositoryTest {
     @Test
     @DisplayName("should page the transaction list and exclude transfers, adjustments, deleted and other users' rows")
     void shouldPageAndExcludeInTheTransactionList() {
-        // act
         org.springframework.data.domain.Page<ExploreTransactionDto> first = repository.findTransactions(
                 USER_1, ExploreFilter.none(), YEAR_2031, List.of(EXPENSE, INCOME), org.springframework.data.domain.PageRequest.of(0, 3));
         org.springframework.data.domain.Page<ExploreTransactionDto> second = repository.findTransactions(
                 USER_1, ExploreFilter.none(), YEAR_2031, List.of(EXPENSE, INCOME), org.springframework.data.domain.PageRequest.of(1, 3));
 
-        // assert & verify
         assertEquals(6, first.getTotalElements());
         assertEquals(3, first.getContent().size());
         assertEquals(3, second.getContent().size());

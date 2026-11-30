@@ -19,32 +19,17 @@ import java.time.ZoneOffset;
 import java.util.Locale;
 import java.util.stream.Stream;
 
-/**
- * Parser for Ally Bank savings account CSV exports: {@code Date, Time, Amount, Type, Description}
- * columns. The amount is always positive and the {@code Type} column carries the direction.
- * <p>
- * Mapping: a {@code Deposit} whose description is "Interest Paid" is {@code EARNINGS}; any other
- * {@code Deposit} whose description contains "Transfer" is {@code TRANSFER_IN}; any other
- * {@code Deposit} is {@code INCOME}; a {@code Withdrawal} is {@code TRANSFER_OUT}. The withdrawal
- * mapping is unverified against a real export (none was supplied).
- */
 @Component
 public class AllySavingsCsvParser implements TransactionParser {
     private static final String KIND_WITHDRAWAL = "Withdrawal";
     private static final String KIND_DEPOSIT = "Deposit";
     private static final String INTEREST_PAID = "Interest Paid";
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public BankName getBankName() {
         return BankName.ALLY;
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public Stream<Transaction> parse(Long accountId, InputStream inputStream) {
         BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
@@ -56,7 +41,6 @@ public class AllySavingsCsvParser implements TransactionParser {
                 .setTrim(true)
                 .get()
                 .parse(reader)) {
-            // materialized eagerly so both resources are closed before returning
             return csvParser.stream()
                     .filter(r -> isValidRecord(r, "Date") && isValidRecord(r, "Amount"))
                     .map(this::mapToTransaction)
@@ -83,7 +67,6 @@ public class AllySavingsCsvParser implements TransactionParser {
 
     private TransactionType resolveType(String kind, String description, long recordNumber) {
         String normalizedKind = kind == null ? "" : kind.trim();
-        // unverified: no real withdrawal sample was available, confirm against an actual export
         if (KIND_WITHDRAWAL.equalsIgnoreCase(normalizedKind)) {
             return TransactionType.TRANSFER_OUT;
         }
@@ -100,7 +83,6 @@ public class AllySavingsCsvParser implements TransactionParser {
         return TransactionType.INCOME;
     }
 
-    /** Parses the ISO local date column to UTC midnight; the Time column is deliberately ignored. */
     private OffsetDateTime parseDate(String dateStr) {
         return LocalDate.parse(dateStr).atStartOfDay(ZoneOffset.UTC).toOffsetDateTime();
     }

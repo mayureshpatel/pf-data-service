@@ -21,13 +21,6 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.stream.Stream;
 
-/**
- * Parser for Synovus bank CSV exports. Unlike the other bank-specific parsers, the header row
- * isn't necessarily the first line -- some exports prepend extra lines before it -- so
- * {@link #parse} scans forward line-by-line for the first row starting with "date"
- * (case-insensitive, quotes/BOM-tolerant) before handing the rest off to a real CSV parser. Also
- * detects and skips a trailing "Totals:" footer row, and tolerates tab- or comma-separated files.
- */
 @Component
 @Slf4j
 public class SynovusCsvParser implements TransactionParser {
@@ -52,21 +45,11 @@ public class SynovusCsvParser implements TransactionParser {
             .setIgnoreSurroundingSpaces(true)
             .get();
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public BankName getBankName() {
         return BankName.SYNOVUS;
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * @throws NullPointerException if {@code inputStream} is null
-     * @throws com.mayureshpatel.pfdataservice.exception.CsvParsingException if no header row
-     *                                                                       starting with "date" is found
-     */
     @Override
     public Stream<Transaction> parse(Long accountId, InputStream inputStream) {
         Objects.requireNonNull(inputStream, "InputStream cannot be null");
@@ -81,20 +64,9 @@ public class SynovusCsvParser implements TransactionParser {
         }
     }
 
-    /**
-     * The cleaned, header-starting CSV content (with any leading junk lines and the trailing
-     * "Totals:" footer stripped), and whether it turned out to be tab- rather than comma-separated
-     * (PF-809: extracted from {@link #parse}).
-     */
     private record ScanResult(String csvContent, boolean isTabSeparated) {
     }
 
-    /**
-     * Scans forward line-by-line for the first row starting with "date" (case-insensitive,
-     * quote/BOM-tolerant), since Synovus exports don't always put the header on line 1, then
-     * keeps every subsequent line except the trailing "Totals:" footer (PF-809: extracted from
-     * {@link #parse}).
-     */
     private ScanResult scanForHeaderAndContent(BufferedReader lineReader) throws java.io.IOException {
         String line;
         StringBuilder csvContent = new StringBuilder();
@@ -107,8 +79,6 @@ public class SynovusCsvParser implements TransactionParser {
             }
             String trimmedLine = line.trim();
             if (!headerFound) {
-                // check if line starts with date (handling potential quotes or bom)
-                // we remove leading quotes to check for "date"
                 String headerCheck = trimmedLine.replace("\"", "");
                 if (headerCheck.toLowerCase(Locale.ROOT).startsWith("date")) {
                     headerFound = true;
@@ -117,7 +87,6 @@ public class SynovusCsvParser implements TransactionParser {
                 }
                 continue;
             }
-            // skip the totals footer
             if (trimmedLine.contains("Totals:")) {
                 continue;
             }
@@ -131,10 +100,6 @@ public class SynovusCsvParser implements TransactionParser {
         return new ScanResult(csvContent.toString(), isTabSeparated);
     }
 
-    /**
-     * Parses the already-cleaned CSV content into transactions, collecting per-row errors rather
-     * than failing on the first one (PF-809: extracted from {@link #parse}).
-     */
     private Stream<Transaction> parseTransactions(ScanResult scanResult) throws java.io.IOException {
         CSVFormat format = scanResult.isTabSeparated() ? CSVFormat.TDF.builder()
                 .setHeader()
@@ -166,12 +131,6 @@ public class SynovusCsvParser implements TransactionParser {
         return transactions.stream();
     }
 
-    /**
-     * Parses a transaction from a CSV record.
-     *
-     * @param csvRecord the CSV record containing transaction data
-     * @return the parsed transaction
-     */
     private Transaction parseTransaction(CSVRecord csvRecord) {
         Transaction transaction = Transaction.builder()
                 .transactionDate(parseDate(csvRecord.get(HEADER_DATE), DATE_TIME_FORMATTER))
@@ -184,12 +143,6 @@ public class SynovusCsvParser implements TransactionParser {
         return transaction;
     }
 
-    /**
-     * Calculates the net amount for a transaction based on credit and debit amounts.
-     *
-     * @param csvRecord the CSV record containing the credit and debit amounts
-     * @return the net amount
-     */
     private BigDecimal calculateNetAmount(CSVRecord csvRecord) {
         BigDecimal credit = parseAmount(csvRecord, HEADER_CREDIT);
         BigDecimal debit = parseAmount(csvRecord, HEADER_DEBIT);

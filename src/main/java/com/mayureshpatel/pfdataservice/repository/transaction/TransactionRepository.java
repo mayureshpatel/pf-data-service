@@ -38,25 +38,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-/**
- * JDBC-backed persistence for {@link Transaction} -- CRUD, CSV-import batch inserts, pagination/
- * filtering, and the handful of aggregate lookups too small to warrant their own repository.
- * Dashboard/Reports' own larger aggregation queries live in
- * {@link TransactionReportRepository} instead (PF-809: split out once this class's CBO grew past
- * PMD's threshold), and description-keyed reads and fills in {@link TransactionDescriptionRepository}
- * (PF-994: split out once this class's summed cyclomatic complexity passed PMD's threshold). Tags are fetched and attached separately in Java rather than joined (see
- * {@link #findTagsByTransactionIds}), and every method taking a {@link LocalDate} converts it to
- * an explicit UTC {@link OffsetDateTime} before it reaches SQL -- see the {@link #UTC_ZONE} field
- * comment for why.
- */
 @Repository("jdbcTransactionRepository")
 @RequiredArgsConstructor
 public class TransactionRepository implements JdbcRepository<Transaction, Long>, SoftDeleteSupport {
 
-    // PF-828: every method below that takes a LocalDate binds it as an explicit UTC
-    // OffsetDateTime before it reaches SQL, rather than letting a bare LocalDate parameter get
-    // implicitly cast using the database session's timezone (America/New_York in production --
-    // see application.yml). Same root cause as TransactionSpecification's date-range filtering.
     private static final ZoneOffset UTC_ZONE = ZoneOffset.UTC;
     private static final String PARAM_START_DATE = "startDate";
     private static final String PARAM_END_DATE = "endDate";
@@ -71,7 +56,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
     private static final String MERCHANT_SORT_PROPERTY = "merchant.name";
     private static final String PARAM_TYPE = "type";
     private static final String PARAM_MERCHANT_ID = "merchantId";
-    /** Maximum keywords used by the candidate prefilter; matches the request validation cap. */
     private static final int MAX_CANDIDATE_KEYWORDS = 20;
 
     private final JdbcClient jdbcClient;
@@ -101,14 +85,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
                 .list();
     }
 
-    /**
-     * Every non-deleted transaction for a user, fully hydrated (account, category, merchant), most
-     * recent first. Unlike {@link #findAll(TransactionSpecification.FilterResult, Pageable)}, this
-     * has no filtering or pagination -- used where the full set is genuinely needed.
-     *
-     * @param userId the owning user's id
-     * @return every non-deleted transaction the user has
-     */
     public List<Transaction> findByUserId(Long userId) {
         return jdbcClient.sql(TransactionQueries.FIND_BY_USER_ID)
                 .param(SqlParams.USER_ID, userId)
@@ -116,13 +92,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
                 .list();
     }
 
-    /**
-     * PF-907 candidates for applying merchant rules: the user's non-deleted transactions that have
-     * no merchant, fully hydrated, in one query.
-     *
-     * @param userId the owning user's id
-     * @return the user's non-deleted, merchant-less transactions
-     */
     public List<Transaction> findMerchantlessByUserId(Long userId) {
         return jdbcClient.sql(TransactionQueries.FIND_MERCHANTLESS_BY_USER_ID)
                 .param(SqlParams.USER_ID, userId)
@@ -130,16 +99,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
                 .list();
     }
 
-    /**
-     * PF-920 category overwrite for chosen transactions: sets {@code categoryId} on each given
-     * transaction, whatever category it had. A row changes only if it is owned by the user and not
-     * deleted, so another user's id is silently untouched.
-     *
-     * @param userId         the owning user's id
-     * @param categoryId     the category to set
-     * @param transactionIds the transactions to change; must not be empty (an empty {@code in ()} is invalid sql)
-     * @return the number of rows actually changed
-     */
     public int overwriteCategory(Long userId, Long categoryId, List<Long> transactionIds) {
         return jdbcClient.sql(TransactionQueries.OVERWRITE_CATEGORY)
                 .param(SqlParams.USER_ID, userId)
@@ -148,16 +107,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
                 .update();
     }
 
-    /**
-     * PF-921 merchant overwrite for chosen transactions: sets {@code merchantId} on each given
-     * transaction, whatever merchant it had. A row changes only if it is owned by the user and not
-     * deleted, so another user's id is silently untouched.
-     *
-     * @param userId         the owning user's id
-     * @param merchantId     the merchant to set
-     * @param transactionIds the transactions to change; must not be empty (an empty {@code in ()} is invalid sql)
-     * @return the number of rows actually changed
-     */
     public int overwriteMerchant(Long userId, Long merchantId, List<Long> transactionIds) {
         return jdbcClient.sql(TransactionQueries.OVERWRITE_MERCHANT)
                 .param(SqlParams.USER_ID, userId)
@@ -166,18 +115,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
                 .update();
     }
 
-    /**
-     * PF-922 undo of {@link #overwriteCategory}: puts {@code previousCategoryId} (null for none) back
-     * on the given transactions, but only those that still have {@code appliedCategoryId}, so a
-     * category changed since is never overwritten.
-     *
-     * @param userId             the owning user's id
-     * @param appliedCategoryId  the category the apply set, which a row must still have
-     * @param previousCategoryId the category to put back, null for none
-     * @param transactionIds     the transactions to restore; must not be empty
-     * @return the ids of the rows actually restored; a row the guards refused, for example one changed
-     *         since the caller checked it, is absent (PF-1007)
-     */
     public List<Long> restoreCategory(Long userId, Long appliedCategoryId, Long previousCategoryId, List<Long> transactionIds) {
         return jdbcClient.sql(TransactionQueries.RESTORE_CATEGORY)
                 .param(SqlParams.USER_ID, userId)
@@ -188,18 +125,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
                 .list();
     }
 
-    /**
-     * PF-922 undo of {@link #overwriteMerchant}: puts {@code previousMerchantId} (null for none) back
-     * on the given transactions, but only those that still have {@code appliedMerchantId}, so a
-     * merchant changed since is never overwritten.
-     *
-     * @param userId             the owning user's id
-     * @param appliedMerchantId  the merchant the apply set, which a row must still have
-     * @param previousMerchantId the merchant to put back, null for none
-     * @param transactionIds     the transactions to restore; must not be empty
-     * @return the ids of the rows actually restored; a row the guards refused, for example one changed
-     *         since the caller checked it, is absent (PF-1007)
-     */
     public List<Long> restoreMerchant(Long userId, Long appliedMerchantId, Long previousMerchantId, List<Long> transactionIds) {
         return jdbcClient.sql(TransactionQueries.RESTORE_MERCHANT)
                 .param(SqlParams.USER_ID, userId)
@@ -210,15 +135,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
                 .list();
     }
 
-    /**
-     * PF-907 batch merchant assignment, in chunks of 500 pairs per statement. A row changes only if
-     * it is owned by the user, not deleted and still has no merchant, so a merchant set by a
-     * concurrent edit since the candidates were loaded is never overwritten.
-     *
-     * @param userId              the owning user's id
-     * @param merchantByTransaction the merchant id to assign, keyed by transaction id; null or empty is a no-op
-     * @return the number of rows actually changed
-     */
     public int assignMerchantsWhereMissing(Long userId, Map<Long, Long> merchantByTransaction) {
         if (merchantByTransaction == null || merchantByTransaction.isEmpty()) {
             return 0;
@@ -240,19 +156,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
         return changed;
     }
 
-    /**
-     * PF-900 prefilter for the rule match preview: the same non-deleted, fully hydrated set as
-     * {@link #findByUserId(Long)}, narrowed in SQL to rows whose description contains any of the
-     * keywords (case-insensitive substring). Blank keywords are ignored, at most
-     * {@link #MAX_CANDIDATE_KEYWORDS} are used, and a null/empty/all-blank list returns an empty
-     * list without touching the database. {@code \}, {@code %} and {@code _} in each keyword are
-     * escaped so they match literally. This is only a superset: the Java rule matcher makes the
-     * final decision on which of these rows a rule really matches.
-     *
-     * @param userId   the owning user's id
-     * @param keywords the candidate keywords; may be null
-     * @return the user's non-deleted transactions whose description contains any keyword
-     */
     public List<Transaction> findCandidatesByDescriptionKeywords(Long userId, List<String> keywords) {
         List<String> patterns = toLikePatterns(keywords);
         if (patterns.isEmpty()) {
@@ -267,11 +170,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
         return spec.query(rowMapper).list();
     }
 
-    /**
-     * Turns raw keywords into lowercase, literal-escaped {@code %keyword%} like patterns: blanks
-     * are dropped, the list is capped at {@link #MAX_CANDIDATE_KEYWORDS}, and {@code \}, {@code %}
-     * and {@code _} are backslash-escaped (the backslash first, so it is not double-escaped).
-     */
     private static List<String> toLikePatterns(List<String> keywords) {
         if (keywords == null) {
             return List.of();
@@ -286,16 +184,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
                 .toList();
     }
 
-    /**
-     * Fetches an account's transactions in a date window for CSV-import duplicate detection --
-     * candidates are compared against incoming rows in Java, not matched via SQL, so this simply
-     * narrows the candidate set to a plausible range rather than doing exact matching itself.
-     *
-     * @param accountId the account being imported into
-     * @param startDate the inclusive window start
-     * @param endDate   the inclusive window end
-     * @return every transaction on the account within the window
-     */
     public List<Transaction> findExistingForDuplicateCheck(Long accountId, OffsetDateTime startDate, OffsetDateTime endDate) {
         return jdbcClient.sql(TransactionQueries.FIND_EXISTING_FOR_DUPLICATE_CHECK)
                 .param(PARAM_ACCOUNT_ID, accountId)
@@ -305,15 +193,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
                 .list();
     }
 
-    /**
-     * Inserts a single transaction from its raw create-request shape -- as opposed to
-     * {@link #insert(Transaction)}, an unrelated overload (not an override of this one) for
-     * inserting an already-resolved domain object. See that method's own doc for why the two
-     * exist separately.
-     *
-     * @param request the transaction to create
-     * @return the generated transaction id
-     */
     public int insert(TransactionCreateRequest request) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
 
@@ -331,17 +210,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
         return keyHolder.getKey().intValue();
     }
 
-    /**
-     * Inserts a fully-resolved transaction (account, auto-guessed/explicit category, and
-     * auto-matched merchant already set by the service layer). The {@code T}-typed
-     * {@code JdbcRepository.insert(T)} default can't be overridden by {@link
-     * #insert(TransactionCreateRequest)} above -- that's a different, unrelated overload, not an
-     * override -- so callers passing a {@link Transaction} were silently hitting the interface's
-     * throwing default instead of ever reaching real SQL.
-     *
-     * @param transaction the resolved transaction to insert
-     * @return the newly inserted transaction's generated id
-     */
     @Override
     public int insert(Transaction transaction) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
@@ -360,13 +228,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
         return keyHolder.getKey().intValue();
     }
 
-    /**
-     * Updates a transaction's editable fields, ownership-scoped via {@code userId}.
-     *
-     * @param userId      the requesting user's id
-     * @param transaction the transaction's new field values, identified by {@code transaction.getId()}
-     * @return the number of rows updated (0 or 1)
-     */
     public int update(Long userId, Transaction transaction) {
         return jdbcClient.sql(TransactionQueries.UPDATE)
                 .param("id", transaction.getId())
@@ -382,14 +243,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
                 .update();
     }
 
-    /**
-     * Bulk-inserts transactions (e.g. a CSV import batch) in chunks of 500 rows per statement via
-     * {@link #insertChunk} -- one multi-row {@code INSERT} per chunk rather than one round-trip per
-     * transaction, since CSV imports can easily be thousands of rows.
-     *
-     * @param requestList the transactions to create; {@code null} or empty is a no-op
-     * @return the total number of rows inserted across all chunks
-     */
     public Integer insertAll(List<TransactionCreateRequest> requestList) {
         if (requestList == null || requestList.isEmpty()) {
             return 0;
@@ -441,15 +294,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
                 .update();
     }
 
-    /**
-     * Bulk form of {@link #update(Long, Transaction)} -- unlike {@link #insertAll}, this is a
-     * plain per-row loop, not a batched multi-row statement (an {@code UPDATE} can't be
-     * multi-valued the way an {@code INSERT} can).
-     *
-     * @param userId      the requesting user's id
-     * @param requestList the transactions to update, each identified by its own id
-     * @return the total number of rows updated
-     */
     public Integer updateAll(Long userId, List<Transaction> requestList) {
         return requestList.stream()
                 .map(t -> this.update(userId, t))
@@ -476,10 +320,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
                 .single();
     }
 
-    /**
-     * @param accountId the account to check
-     * @return the number of non-deleted transactions on this account
-     */
     public long countByAccountId(Long accountId) {
         return jdbcClient.sql(TransactionQueries.COUNT_BY_ACCOUNT_ID)
                 .param(PARAM_ACCOUNT_ID, accountId)
@@ -487,10 +327,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
                 .single();
     }
 
-    /**
-     * @param categoryId the category to check
-     * @return the number of non-deleted transactions (across all users) assigned this category
-     */
     public long countByCategoryId(Long categoryId) {
         return jdbcClient.sql(TransactionQueries.COUNT_BY_CATEGORY_ID)
                 .param(PARAM_CATEGORY_ID, categoryId)
@@ -498,13 +334,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
                 .single();
     }
 
-    /**
-     * Per-category transaction counts for a user (including each category's parent, for display
-     * grouping) -- backs the Categories feature's per-category usage indicator.
-     *
-     * @param userId the owning user's id
-     * @return one row per category the user has transactions in, most-used first
-     */
     public List<CategoryTransactionsDto> getCountByCategory(Long userId) {
         return jdbcClient.sql(TransactionQueries.COUNT_BY_CATEGORY)
                 .param(SqlParams.USER_ID, userId)
@@ -512,10 +341,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
                 .list();
     }
 
-    /**
-     * @param userId the owning user's id
-     * @return every subcategory the user has at least one transaction assigned to, alphabetical
-     */
     public List<Category> getCategoriesWithTransactions(Long userId) {
         return jdbcClient.sql(TransactionQueries.CATEGORIES_WITH_TRANSACTIONS)
                 .param(SqlParams.USER_ID, userId)
@@ -523,10 +348,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
                 .list();
     }
 
-    /**
-     * @param userId the owning user's id
-     * @return every merchant the user has at least one transaction assigned to, alphabetical
-     */
     public List<Merchant> getMerchantsWithTransactions(Long userId) {
         return jdbcClient.sql(TransactionQueries.MERCHANTS_WITH_TRANSACTIONS)
                 .param(SqlParams.USER_ID, userId)
@@ -534,12 +355,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
                 .list();
     }
 
-    /**
-     * @param userId    the owning user's id
-     * @param startDate the inclusive start of the window
-     * @return fully hydrated transactions since {@code startDate}, excluding all three transfer
-     *         types, most recent first
-     */
     public List<Transaction> findRecentNonTransferTransactions(Long userId, LocalDate startDate) {
         return jdbcClient.sql(TransactionQueries.FIND_RECENT_NON_TRANSFER)
                 .param(SqlParams.USER_ID, userId)
@@ -548,15 +363,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
                 .list();
     }
 
-    /**
-     * PF-848: every {@code TRANSFER_IN} transaction on one of the user's credit-card accounts --
-     * the exact set the old mis-typing heuristic (fixed by PF-829) could have produced, used to
-     * find backfill candidates. Never matches a genuine {@code markAsTransfer()}-confirmed
-     * transfer on a non-credit-card account.
-     *
-     * @param userId the owning user's id
-     * @return the user's {@code TRANSFER_IN} transactions on credit-card accounts
-     */
     public List<Transaction> findTransferInOnCreditCardAccounts(Long userId) {
         return jdbcClient.sql(TransactionQueries.FIND_TRANSFER_IN_ON_CREDIT_CARD_ACCOUNTS)
                 .param(SqlParams.USER_ID, userId)
@@ -564,14 +370,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
                 .list();
     }
 
-    /**
-     * Batch, ownership-scoped, fully hydrated lookup by id.
-     *
-     * @param userId the requesting user's id
-     * @param ids    the transaction ids to fetch; {@code null} or empty returns an empty list
-     * @return the matching transactions owned by {@code userId} (silently skips any id that
-     *         doesn't exist or isn't owned by the user)
-     */
     public List<Transaction> findAllById(Long userId, List<Long> ids) {
         if (ids == null || ids.isEmpty()) return List.of();
         return jdbcClient.sql(TransactionQueries.FIND_ALL_BY_IDS_WITH_DETAILS)
@@ -581,32 +379,12 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
                 .list();
     }
 
-    /**
-     * Plain per-row loop over {@link #deleteById(Long, Long)} -- transactions with a {@code null}
-     * id (not yet persisted) are silently skipped rather than erroring.
-     *
-     * @param userId       the requesting user's id
-     * @param transactions the transactions to delete
-     */
     public void deleteAll(Long userId, List<Transaction> transactions) {
         transactions.forEach(t -> {
             if (t.getId() != null) deleteById(t.getId(), userId);
         });
     }
 
-    /**
-     * Net effect on an account's balance from every non-deleted transaction on or after the start of
-     * {@code date} (UTC), computed directly in SQL. Half-open like the net worth view's windows: a month end
-     * is read by passing the first day of the next month, so the whole last day stays inside the month (PF-895). Note this trusts each transaction's raw stored
-     * {@code amount} sign for income/expense (adds income, subtracts expense) rather than forcing
-     * it via {@code abs()} the way {@link Transaction#getNetChange()} does in Java -- the two are
-     * only guaranteed to agree if amounts are always stored consistent with their type, which
-     * nothing at the persistence layer currently enforces.
-     *
-     * @param accountId the account to sum
-     * @param date      the inclusive lower bound, taken as 00:00 UTC on that day
-     * @return the net flow from {@code date} on, or zero if there are no matching transactions
-     */
     public BigDecimal getNetFlowFromDate(Long accountId, LocalDate date) {
         return jdbcClient.sql(TransactionQueries.GET_NET_FLOW_FROM_DATE)
                 .param(PARAM_ACCOUNT_ID, accountId)
@@ -616,11 +394,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
                 .orElse(BigDecimal.ZERO);
     }
 
-    /**
-     * @param userId    the owning user's id
-     * @param startDate the inclusive start of the window
-     * @return fully hydrated expense transactions since {@code startDate}, most recent first
-     */
     public List<Transaction> findExpensesSince(Long userId, LocalDate startDate) {
         return jdbcClient.sql(TransactionQueries.FIND_EXPENSES_SINCE)
                 .param(SqlParams.USER_ID, userId)
@@ -629,17 +402,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
                 .list();
     }
 
-    /**
-     * The main transaction-list query: filtered (via {@code filter}, built by
-     * {@link TransactionSpecification}), sorted (whitelisted column mapping below -- an
-     * unrecognized {@code pageable} sort property silently falls back to date-descending rather
-     * than erroring), and paginated. Tags are fetched separately per page and attached afterward
-     * (see {@link #findTagsByTransactionIds}), not joined into the main query.
-     *
-     * @param filter   the WHERE clause and bind parameters to apply
-     * @param pageable the requested page, size, and sort
-     * @return the requested page of matching transactions, each with its tags attached
-     */
     public Page<Transaction> findAll(TransactionSpecification.FilterResult filter, Pageable pageable) {
         String baseFrom = "from transactions " +
                 TransactionQueries.ENRICHED_JOINS + " " +
@@ -667,10 +429,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
         return new PageImpl<>(attachTags(content), pageable, total);
     }
 
-    /**
-     * Resolves the requested sort into a real SQL {@code order by} clause, falling back to
-     * most-recent-first when nothing's requested (PF-809: extracted from {@link #findAll}).
-     */
     private String resolveSortClause(Pageable pageable) {
         if (!pageable.getSort().isSorted()) {
             return " order by transactions.date desc";
@@ -685,26 +443,12 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
         return " order by " + col + " " + direction;
     }
 
-    /**
-     * Builds the merchant-name {@code order by}: case-insensitive, with merchant-less
-     * transactions (a null name from the left join) at the end of an ascending sort and the start
-     * of a descending one, so the blanks read as sitting just beyond "a" and "z" respectively.
-     * Spelled out rather than left to postgres's default, which happens to match. Ties, including
-     * the whole blank group, fall back to newest-first so pages stay stable and predictable.
-     *
-     * @param direction {@code asc} or {@code desc}, already resolved from the request
-     * @return the complete order-by clause
-     */
     private String resolveMerchantSortClause(String direction) {
         String nulls = "asc".equals(direction) ? "nulls last" : "nulls first";
         return " order by lower(merchants.name) " + direction + " " + nulls +
                 ", transactions.date desc, transactions.id desc";
     }
 
-    /**
-     * Maps a page-request's public sort property name to its real, qualified SQL column
-     * (PF-809: extracted from {@link #resolveSortClause}).
-     */
     private String resolveSortColumn(String property) {
         return switch (property) {
             case "date" -> "transactions.date";
@@ -718,15 +462,9 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
         };
     }
 
-    /**
-     * Attaches each transaction's tags, fetched in one batched query rather than one per row
-     * (PF-809: extracted from {@link #findAll}; see {@link #findTagsByTransactionIds}).
-     */
     private List<Transaction> attachTags(List<Transaction> content) {
         List<Long> transactionIds = content.stream().map(Transaction::getId).toList();
         Map<Long, List<Tag>> tagsByTransactionId = findTagsByTransactionIds(transactionIds);
-        // plain loop, not stream().map() -- Transaction's @SuperBuilder toBuilder() return type
-        // doesn't unify cleanly through a method-reference/lambda type witness in a stream here
         List<Transaction> withTags = new java.util.ArrayList<>(content.size());
         for (Transaction t : content) {
             withTags.add(t.toBuilder().tags(tagsByTransactionId.getOrDefault(t.getId(), List.of())).build());
@@ -734,10 +472,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
         return withTags;
     }
 
-    /**
-     * PF-308: one query for a whole page of transactions, not one per row -- grouped by
-     * transaction_id in Java afterward.
-     */
     private Map<Long, List<Tag>> findTagsByTransactionIds(List<Long> transactionIds) {
         if (transactionIds.isEmpty()) {
             return Map.of();

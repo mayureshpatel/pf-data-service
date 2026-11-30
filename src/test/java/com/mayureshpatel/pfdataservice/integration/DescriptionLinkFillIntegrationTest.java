@@ -19,12 +19,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * PF-980: linking descriptions to a merchant through the real endpoints, security and PostgreSQL
- * fills that merchant in on the user's past transactions that have none, never overwrites a set
- * merchant or touches another user's rows, reports a moved link, and the stateless undo reverses
- * exactly what the link did while leaving a transaction edited since alone.
- */
 @AutoConfigureMockMvc
 class DescriptionLinkFillIntegrationTest extends BaseIntegrationTest {
 
@@ -62,10 +56,8 @@ class DescriptionLinkFillIntegrationTest extends BaseIntegrationTest {
             "INSERT INTO transactions (account_id, merchant_id, amount, date, description, type) VALUES (9980, null, 10.00, NOW(), 'PF980 KROGER #1', 'EXPENSE'), (9980, null, 10.00, NOW(), 'PF980 KROGER #2', 'EXPENSE'), (9980, 9982, 10.00, NOW(), 'PF980 KROGER #1', 'EXPENSE'), (9981, null, 10.00, NOW(), 'PF980 KROGER #1', 'EXPENSE');"
     })
     void bulkLink_fillsBlanksOnly_andUndoSkipsEditedRow() throws Exception {
-        // arrange
         String body = "{\"descriptions\":[\"PF980 KROGER #1\",\"pf980  kroger #2\"]}";
 
-        // act
         String response = mockMvc.perform(post(LINKS_URL + "/bulk", 9980L).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk())
@@ -74,18 +66,15 @@ class DescriptionLinkFillIntegrationTest extends BaseIntegrationTest {
                 .andExpect(jsonPath("$.transactionsFilled").value(2))
                 .andReturn().getResponse().getContentAsString();
 
-        // assert & verify -- blanks filled, set merchant kept, other user's row untouched
         assertThat(merchantOf("PF980 KROGER #2", 9980L)).isEqualTo(9980L);
         assertThat(jdbcClient.sql("select merchant_id from transactions where account_id = 9980 and description = 'PF980 KROGER #1' order by merchant_id")
                 .query(Long.class).list()).containsExactly(9980L, 9982L);
         assertThat(merchantOf("PF980 KROGER #1", 9981L)).isNull();
         assertThat(linkOf(9980L, "pf980 kroger #2")).isEqualTo(9980L);
 
-        // arrange -- the user re-assigns one filled row by hand before undoing
         jdbcClient.sql("update transactions set merchant_id = 9982 where account_id = 9980 and description = 'PF980 KROGER #2'").update();
         JsonNode result = objectMapper.readTree(response);
 
-        // act
         mockMvc.perform(post(LINKS_URL + "/undo", 9980L).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(result.toString()))
                 .andExpect(status().isOk())
@@ -94,7 +83,6 @@ class DescriptionLinkFillIntegrationTest extends BaseIntegrationTest {
                 .andExpect(jsonPath("$.transactionsRestored").value(1))
                 .andExpect(jsonPath("$.skippedTransactionIds.length()").value(1));
 
-        // assert & verify -- new link gone, moved link back, edited row kept
         assertThat(linkOf(9980L, "pf980 kroger #1")).isNull();
         assertThat(linkOf(9980L, "pf980 kroger #2")).isEqualTo(9981L);
         assertThat(jdbcClient.sql("select merchant_id from transactions where account_id = 9980 and description = 'PF980 KROGER #1' order by merchant_id nulls first")
@@ -112,7 +100,6 @@ class DescriptionLinkFillIntegrationTest extends BaseIntegrationTest {
             "INSERT INTO transactions (account_id, amount, date, description, type) VALUES (9984, 10.00, NOW(), 'PF980 FUEL #9', 'EXPENSE');"
     })
     void singleLink_fillsBlank_andForeignUndoIsForbidden() throws Exception {
-        // act & assert & verify
         mockMvc.perform(post(LINKS_URL, 9984L).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"description\":\"PF980 FUEL #9\"}"))
                 .andExpect(status().isOk())

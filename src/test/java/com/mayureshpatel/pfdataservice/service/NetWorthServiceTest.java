@@ -39,12 +39,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * Verifies {@code NetWorthService}. The fixture is small enough to check by hand: checking (current 1000), savings
- * (current 5000) and a credit card (current -400), with monthly net flows chosen so the month-end balances are
- * checking 920/1020/970/1000, savings 4800/4800/5000/5000 and card -300/-300/-400/-400 at Jul/Aug/Sep/Oct month ends
- * (today is Oct 25, so October takes the current balance).
- */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("NetWorthService Unit Tests")
 class NetWorthServiceTest {
@@ -131,10 +125,8 @@ class NetWorthServiceTest {
     @Test
     @DisplayName("should equal the accounts page balance at the latest point")
     void shouldEqualTheAccountsPageBalanceAtTheLatestPoint() {
-        // act
         NetWorthBreakdownDto dto = run(NetWorthGroupBy.ACCOUNT, List.of(), null, NetWorthCompare.NONE, null);
 
-        // assert & verify -- october is in progress, so every account shows exactly its current balance
         assertMoney(CHECKING_BALANCE, group(dto, "1").balance());
         assertMoney(FIVE_THOUSAND, group(dto, "2").balance());
         assertMoney(OWED_400, group(dto, "3").balance());
@@ -144,10 +136,8 @@ class NetWorthServiceTest {
     @Test
     @DisplayName("should list a point per month end with the hand-computed totals")
     void shouldListAPointPerMonthEndWithTheHandComputedTotals() {
-        // act
         NetWorthBreakdownDto dto = run();
 
-        // assert & verify
         List<NetWorthPointDto> points = dto.points();
         assertEquals(List.of(LocalDate.of(2026, 8, 31), LocalDate.of(2026, 9, 30), LocalDate.of(2026, 10, 31)),
                 points.stream().map(NetWorthPointDto::date).toList());
@@ -165,10 +155,8 @@ class NetWorthServiceTest {
     @Test
     @DisplayName("should sum group balances to the totals")
     void shouldSumGroupBalancesToTheTotals() {
-        // act
         NetWorthBreakdownDto dto = run();
 
-        // assert & verify
         BigDecimal sum = dto.groups().stream().map(NetWorthGroupDto::balance).reduce(BigDecimal.ZERO, BigDecimal::add);
         assertMoney("5600", sum);
         assertMoney("5600", dto.summary().netWorth());
@@ -177,10 +165,8 @@ class NetWorthServiceTest {
     @Test
     @DisplayName("should make assets minus debts equal net worth")
     void shouldMakeAssetsMinusDebtsEqualNetWorth() {
-        // act
         NetWorthBreakdownDto dto = run();
 
-        // assert & verify
         for (NetWorthPointDto point : dto.points()) {
             assertEquals(0, point.assets().subtract(point.debts()).compareTo(point.netWorth()));
         }
@@ -189,15 +175,12 @@ class NetWorthServiceTest {
     @Test
     @DisplayName("should count a liability as abs(balance) of debt, so a card stored as +50 owes 50 like one stored as -50")
     void shouldCountALiabilityAsItsAbsoluteBalanceOfDebt() {
-        // arrange -- one sign rule for liabilities (PF-873): a card stored as +50 owes 50, same as -50
         Account overpaid = account(CARD_ID, "Visa", CREDIT_CARD, false, "50", LONG_AGO);
         when(accountRepository.findAllByUserId(USER_ID)).thenReturn(List.of(overpaid));
         when(netWorthRepository.findMonthlyNetFlow(eq(USER_ID), any())).thenReturn(Map.of());
 
-        // act
         NetWorthBreakdownDto dto = run();
 
-        // assert & verify
         assertMoney("50", dto.summary().debts());
         assertMoney("-50", dto.summary().netWorth());
     }
@@ -205,14 +188,11 @@ class NetWorthServiceTest {
     @Test
     @DisplayName("should leave an account out of months before it was created and give it null in its own series")
     void shouldLeaveAnAccountOutOfMonthsBeforeItWasCreatedAndGiveItNullInItsOwnSeries() {
-        // arrange -- the card was opened on Sep 10
         Account youngCard = account(CARD_ID, "Visa", CREDIT_CARD, false, OWED_400, OffsetDateTime.of(2026, 9, 10, 0, 0, 0, 0, ZoneOffset.UTC));
         when(accountRepository.findAllByUserId(USER_ID)).thenReturn(List.of(checking, savings, youngCard));
 
-        // act
         NetWorthBreakdownDto dto = run(NetWorthGroupBy.ACCOUNT, List.of(), null, NetWorthCompare.NONE, null);
 
-        // assert & verify
         assertMoney(ZERO, dto.points().get(0).debts());
         assertMoney(FOUR_HUNDRED, dto.points().get(1).debts());
         List<BigDecimal> cardSeries = group(dto, "3").series();
@@ -224,10 +204,8 @@ class NetWorthServiceTest {
     @Test
     @DisplayName("should split saved and other so they add up to the change")
     void shouldSplitSavedAndOtherSoTheyAddUpToTheChange() {
-        // act
         NetWorthBreakdownDto dto = run();
 
-        // assert & verify -- change 5600 - 5420 = 180; saved 300 - 150 = 150; other is the remainder 30
         assertMoney("180", dto.moved().change());
         assertMoney("150", dto.moved().saved());
         assertMoney("30", dto.moved().other());
@@ -237,10 +215,8 @@ class NetWorthServiceTest {
     @Test
     @DisplayName("should keep saved plus other equal to the change with an account filter")
     void shouldKeepSavedPlusOtherEqualToTheChangeWithAnAccountFilter() {
-        // act
         NetWorthBreakdownDto dto = run(NetWorthGroupBy.TYPE, List.of(CHECKING_ID), null, NetWorthCompare.NONE, null);
 
-        // assert & verify -- checking alone: 1000 - 920
         assertMoney("80", dto.moved().change());
         assertEquals(0, dto.moved().saved().add(dto.moved().other()).compareTo(dto.moved().change()));
         verify(netWorthRepository).findIncomeExpense(eq(USER_ID), eq(List.of(CHECKING_ID)), any(DateWindow.class));
@@ -249,10 +225,8 @@ class NetWorthServiceTest {
     @Test
     @DisplayName("should ask for the whole months of the range so the story and the change cover the same days")
     void shouldAskForTheWholeMonthsOfTheRangeSoTheStoryAndTheChangeCoverTheSameDays() {
-        // act
         service.breakdown(USER_ID, LocalDate.of(2026, 8, 15), LocalDate.of(2026, 10, 3), NetWorthGroupBy.TYPE, List.of(), null, NetWorthCompare.NONE, null, TODAY);
 
-        // assert & verify -- august 1 to the end of october, even though the dates were mid-month
         verify(netWorthRepository).findIncomeExpense(eq(USER_ID), anyList(), eq(new DateWindow(
                 LocalDate.of(2026, 8, 1).atStartOfDay().atOffset(ZoneOffset.UTC),
                 LocalDate.of(2026, 11, 1).atStartOfDay().atOffset(ZoneOffset.UTC))));
@@ -261,10 +235,8 @@ class NetWorthServiceTest {
     @Test
     @DisplayName("should make the story close the gap between opening and closing balance")
     void shouldMakeTheStoryCloseTheGapBetweenOpeningAndClosingBalance() {
-        // act
         NetWorthBreakdownDto dto = run(NetWorthGroupBy.ACCOUNT, List.of(), null, NetWorthCompare.NONE, null);
 
-        // assert & verify -- checking: opening 920, closing 1000; deposits 130 - withdrawals 50 + other 0 = 80
         var story = group(dto, "1").story();
         assertMoney("920", story.openingBalance());
         assertMoney(CHECKING_BALANCE, story.closingBalance());
@@ -276,14 +248,11 @@ class NetWorthServiceTest {
     @Test
     @DisplayName("should close the story gap for an account created inside the range")
     void shouldCloseTheStoryGapForAnAccountCreatedInsideTheRange() {
-        // arrange -- checking was opened on Sep 10, after the range starts; its history before that is still in its flows
         Account youngChecking = account(CHECKING_ID, "Everyday", CHECKING, true, CHECKING_BALANCE, OffsetDateTime.of(2026, 9, 10, 0, 0, 0, 0, ZoneOffset.UTC));
         when(accountRepository.findAllByUserId(USER_ID)).thenReturn(List.of(youngChecking));
 
-        // act
         NetWorthBreakdownDto dto = run(NetWorthGroupBy.ACCOUNT, List.of(), null, NetWorthCompare.NONE, null);
 
-        // assert & verify -- opening 920 (not 0), closing 1000; deposits 130 - withdrawals 50 + other 0 = 80
         var story = group(dto, "1").story();
         assertMoney("920", story.openingBalance());
         assertMoney(CHECKING_BALANCE, story.closingBalance());
@@ -294,25 +263,20 @@ class NetWorthServiceTest {
     @Test
     @DisplayName("should total liquid cash from checking, savings and cash only")
     void shouldTotalLiquidCashFromCheckingSavingsAndCashOnly() {
-        // arrange
         Account cash = account(4L, "Wallet", CASH, true, "20", LONG_AGO);
         Account brokerage = account(5L, "Brokerage", "INVESTMENT", true, "9000", LONG_AGO);
         when(accountRepository.findAllByUserId(USER_ID)).thenReturn(List.of(checking, savings, card, cash, brokerage));
 
-        // act
         NetWorthBreakdownDto dto = run();
 
-        // assert & verify -- 1000 + 5000 + 20; the card and the brokerage are not liquid
         assertMoney("6020", dto.summary().liquidCash());
     }
 
     @Test
     @DisplayName("should divide liquid cash by the average of the last three months' spending")
     void shouldDivideLiquidCashByTheAverageOfTheLastThreeMonthsSpending() {
-        // act
         NetWorthBreakdownDto dto = run();
 
-        // assert & verify -- 300 spent over three months is 100 a month; 6000 liquid covers 60 months
         assertMoney(HUNDRED, dto.summary().averageMonthlySpending());
         assertMoney("60", dto.summary().monthsCovered());
         verify(netWorthRepository).findExpense(eq(USER_ID), anyList(), eq(new DateWindow(
@@ -323,24 +287,19 @@ class NetWorthServiceTest {
     @Test
     @DisplayName("should return null months covered when spending is zero")
     void shouldReturnNullMonthsCoveredWhenSpendingIsZero() {
-        // arrange
         when(netWorthRepository.findExpense(eq(USER_ID), anyList(), any(DateWindow.class))).thenReturn(BigDecimal.ZERO);
 
-        // act
         NetWorthBreakdownDto dto = run();
 
-        // assert & verify
         assertNull(dto.summary().monthsCovered());
     }
 
     @Test
     @DisplayName("should compare a year ago with Feb 29 mapped to Feb 28")
     void shouldCompareAYearAgoWithFeb29MappedToFeb28() {
-        // act
         NetWorthBreakdownDto dto = service.breakdown(USER_ID, LocalDate.of(2028, 3, 1), LocalDate.of(2028, 3, 31), NetWorthGroupBy.TYPE,
                 List.of(), null, NetWorthCompare.YEAR_AGO, null, LocalDate.of(2028, 4, 5));
 
-        // assert & verify
         assertEquals("a year ago", dto.comparison().label());
         assertEquals(LocalDate.of(2027, 3, 1), dto.comparison().start());
         assertEquals(LocalDate.of(2027, 3, 31), dto.comparison().end());
@@ -352,11 +311,9 @@ class NetWorthServiceTest {
     @Test
     @DisplayName("should compare the previous period of the same length ending the day before the range")
     void shouldCompareThePreviousPeriodOfTheSameLengthEndingTheDayBeforeTheRange() {
-        // act
         NetWorthBreakdownDto dto = service.breakdown(USER_ID, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30), NetWorthGroupBy.TYPE,
                 List.of(), null, NetWorthCompare.PREVIOUS_PERIOD, null, TODAY);
 
-        // assert & verify -- 30 days: Aug 2 to Aug 31
         assertEquals("the previous period", dto.comparison().label());
         assertEquals(LocalDate.of(2026, 8, 2), dto.comparison().start());
         assertEquals(LocalDate.of(2026, 8, 31), dto.comparison().end());
@@ -367,10 +324,8 @@ class NetWorthServiceTest {
     @Test
     @DisplayName("should return no comparison when not comparing")
     void shouldReturnNoComparisonWhenNotComparing() {
-        // act
         NetWorthBreakdownDto dto = run();
 
-        // assert & verify
         assertNull(dto.comparison());
         assertNull(group(dto, CHECKING).comparisonBalance());
     }
@@ -378,10 +333,8 @@ class NetWorthServiceTest {
     @Test
     @DisplayName("should drill into one type's accounts")
     void shouldDrillIntoOneTypesAccounts() {
-        // act
         NetWorthBreakdownDto dto = run(NetWorthGroupBy.ACCOUNT, List.of(), SAVINGS, NetWorthCompare.NONE, null);
 
-        // assert & verify
         assertEquals(List.of("2"), dto.groups().stream().map(NetWorthGroupDto::key).toList());
         assertMoney(FIVE_THOUSAND, dto.summary().netWorth());
     }
@@ -389,10 +342,8 @@ class NetWorthServiceTest {
     @Test
     @DisplayName("should take the summary and group balances at the asOf month")
     void shouldTakeTheSummaryAndGroupBalancesAtTheAsOfMonth() {
-        // act
         NetWorthBreakdownDto dto = run(NetWorthGroupBy.TYPE, List.of(), null, NetWorthCompare.NONE, SEP);
 
-        // assert & verify -- september: 970 + 5000 - 400
         assertEquals(LocalDate.of(2026, 9, 30), dto.asOf());
         assertMoney("5570", dto.summary().netWorth());
         assertMoney("970", group(dto, CHECKING).balance());
@@ -402,10 +353,8 @@ class NetWorthServiceTest {
     @Test
     @DisplayName("should order assets first, largest first, then debts")
     void shouldOrderAssetsFirstLargestFirstThenDebts() {
-        // act
         NetWorthBreakdownDto dto = run();
 
-        // assert & verify
         assertEquals(List.of(SAVINGS, CHECKING, CREDIT_CARD), dto.groups().stream().map(NetWorthGroupDto::key).toList());
         assertEquals(List.of(ASSET, ASSET, DEBT), dto.groups().stream().map(NetWorthGroupDto::kind).toList());
     }
@@ -413,13 +362,10 @@ class NetWorthServiceTest {
     @Test
     @DisplayName("should handle no accounts without asking the repository for anyone's totals")
     void shouldHandleNoAccountsWithoutAskingTheRepositoryForAnyonesTotals() {
-        // arrange
         when(accountRepository.findAllByUserId(USER_ID)).thenReturn(List.of());
 
-        // act
         NetWorthBreakdownDto dto = run();
 
-        // assert & verify -- an empty account list must not mean "all accounts" to the repository
         assertTrue(dto.groups().isEmpty());
         assertMoney(ZERO, dto.summary().netWorth());
         assertMoney(ZERO, dto.moved().change());
@@ -430,13 +376,10 @@ class NetWorthServiceTest {
     @Test
     @DisplayName("should handle only debts")
     void shouldHandleOnlyDebts() {
-        // arrange
         when(accountRepository.findAllByUserId(USER_ID)).thenReturn(List.of(card));
 
-        // act
         NetWorthBreakdownDto dto = run();
 
-        // assert & verify
         assertMoney(OWED_400, dto.summary().netWorth());
         assertMoney(FOUR_HUNDRED, dto.summary().debts());
         assertMoney(ZERO, dto.summary().assets());
@@ -446,7 +389,6 @@ class NetWorthServiceTest {
     @Test
     @DisplayName("should reject a reversed range, an unknown type and an asOf outside the range")
     void shouldRejectAReversedRangeAnUnknownTypeAndAnAsOfOutsideTheRange() {
-        // act & assert & verify
         assertThrows(IllegalArgumentException.class, () -> service.breakdown(USER_ID, TODAY, AUG_1, NetWorthGroupBy.TYPE,
                 List.of(), null, NetWorthCompare.NONE, null, TODAY));
         assertThrows(IllegalArgumentException.class, () -> run(NetWorthGroupBy.ACCOUNT, List.of(), "NOPE", NetWorthCompare.NONE, null));

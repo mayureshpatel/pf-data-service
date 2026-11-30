@@ -16,13 +16,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * PF-876: a category whose budgets were removed (budgets are soft-deleted via {@code deleted_at})
- * must be deletable, while a category with an active budget is still refused with a specific
- * message. Exercises the real controllers, services and repositories against a real Postgres,
- * because the failure is a foreign key from the soft-deleted {@code budgets} row to
- * {@code categories}, which a mocked unit test can't observe.
- */
 @AutoConfigureMockMvc
 class CategoryDeleteAfterBudgetRemovalIntegrationTest extends BaseIntegrationTest {
 
@@ -41,11 +34,9 @@ class CategoryDeleteAfterBudgetRemovalIntegrationTest extends BaseIntegrationTes
             "INSERT INTO budgets (id, user_id, category_id, amount, month, year) VALUES (8761, 876, 8761, 100.00, 1, 2026) ON CONFLICT DO NOTHING;"
     })
     void shouldDeleteCategoryAfterItsBudgetWasRemoved() throws Exception {
-        // arrange -- remove the budget through the same endpoint the ui uses (soft delete)
         mockMvc.perform(delete("/api/v1/budgets/8761").with(csrf()))
                 .andExpect(status().isNoContent());
 
-        // act & assert & verify
         mockMvc.perform(delete("/api/v1/categories/8761").with(csrf()))
                 .andExpect(status().isOk());
 
@@ -66,7 +57,6 @@ class CategoryDeleteAfterBudgetRemovalIntegrationTest extends BaseIntegrationTes
             "INSERT INTO budgets (id, user_id, category_id, amount, month, year) VALUES (8771, 877, 8771, 100.00, 1, 2026) ON CONFLICT DO NOTHING;"
     })
     void shouldRefuseCategoryWithActiveBudget() throws Exception {
-        // act & assert & verify
         mockMvc.perform(delete("/api/v1/categories/8771").with(csrf()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail")

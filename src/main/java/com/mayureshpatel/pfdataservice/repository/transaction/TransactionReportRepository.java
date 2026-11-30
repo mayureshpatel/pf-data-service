@@ -15,20 +15,10 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 
-/**
- * JDBC-backed read-only aggregation queries over {@link com.mayureshpatel.pfdataservice.domain.transaction.Transaction}
- * for the Dashboard and Reports features specifically (PF-809: extracted from
- * {@code TransactionRepository}, whose basic CRUD plus every analytics query the whole app
- * needed had grown it well past PMD's {@code CouplingBetweenObjects} threshold). Every method
- * here is exclusively consumed by {@code DashboardService}/{@code ReportService} -- confirmed by
- * checking every real caller before moving anything, not assumed from the method names alone.
- */
 @Repository
 @RequiredArgsConstructor
 public class TransactionReportRepository {
 
-    // PF-828: see TransactionRepository's own identical field comment -- same root cause
-    // (a bare LocalDate parameter resolves using the database session's timezone, not UTC).
     private static final ZoneOffset UTC_ZONE = ZoneOffset.UTC;
     private static final String PARAM_START_DATE = "startDate";
     private static final String PARAM_END_DATE = "endDate";
@@ -37,14 +27,6 @@ public class TransactionReportRepository {
     private final JdbcClient jdbcClient;
     private final CategoryBreakdownRowMapper categoryBreakdownRowMapper;
 
-    /**
-     * Dashboard's category-spend-breakdown widget's data, including an "Uncategorized" bucket.
-     *
-     * @param userId the owning user's id
-     * @param start  the inclusive range start
-     * @param end    the exclusive range end
-     * @return one row per category (including uncategorized) with any spend in the range, highest first
-     */
     public List<CategoryBreakdownDto> findCategoryTotals(Long userId, OffsetDateTime start, OffsetDateTime end) {
         return jdbcClient.sql(TransactionQueries.FIND_CATEGORY_TOTALS)
                 .param(SqlParams.USER_ID, userId)
@@ -54,15 +36,6 @@ public class TransactionReportRepository {
                 .list();
     }
 
-    /**
-     * Dashboard pulse widget's trailing-months income/expense totals, one row per
-     * (year, month, type), open-ended from {@code startDate} to now.
-     *
-     * @param userId    the owning user's id
-     * @param startDate the inclusive start of the trailing window
-     * @return raw {@code [year, month, type, total]} rows; not mapped to a DTO since callers
-     *         reduce this further before it ever reaches the API boundary
-     */
     public List<Object[]> findMonthlySums(Long userId, LocalDate startDate) {
         return jdbcClient.sql(TransactionQueries.FIND_MONTHLY_SUMS)
                 .param(SqlParams.USER_ID, userId)
@@ -76,10 +49,6 @@ public class TransactionReportRepository {
                 .list();
     }
 
-    /**
-     * @param userId the owning user's id
-     * @return the total of all uncategorized expense transactions, or zero if there are none
-     */
     public BigDecimal getUncategorizedExpenseTotals(Long userId) {
         return jdbcClient.sql(TransactionQueries.GET_UNCATEGORIZED_EXPENSE_TOTALS)
                 .param(SqlParams.USER_ID, userId)
@@ -88,10 +57,6 @@ public class TransactionReportRepository {
                 .orElse(BigDecimal.ZERO);
     }
 
-    /**
-     * @param userId the owning user's id
-     * @return the number of uncategorized expense transactions
-     */
     public long getUncategorizedExpenseCount(Long userId) {
         return jdbcClient.sql(TransactionQueries.GET_UNCATEGORIZED_EXPENSE_COUNT)
                 .param(SqlParams.USER_ID, userId)
@@ -99,13 +64,6 @@ public class TransactionReportRepository {
                 .single();
     }
 
-    /**
-     * @param userId the owning user's id
-     * @param start  the inclusive range start
-     * @param end    the inclusive range end
-     * @param type   the transaction type to sum (e.g. only {@code EXPENSE})
-     * @return the total for transactions of this type in the range, or zero if there are none
-     */
     public BigDecimal getSumByDateRange(Long userId, OffsetDateTime start, OffsetDateTime end, TransactionType type) {
         return jdbcClient.sql(TransactionQueries.GET_SUM_BY_DATE_RANGE)
                 .param(SqlParams.USER_ID, userId)

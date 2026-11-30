@@ -16,19 +16,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * PF-316: exports the live OpenAPI spec to {@code target/openapi.json} at build time, so pf-ui's
- * {@code npm run generate:api} has a stable source to generate a TypeScript client from.
- * <p>
- * Deliberately built on {@link BaseIntegrationTest}'s Testcontainers-backed Postgres rather than a
- * {@code spring-boot-maven-plugin} start/stop of the real application: the default
- * {@code application.yml} datasource points at the live Supabase database, and this project has
- * already had one real incident from a build-time tool touching that database directly (the
- * Flyway-Maven-plugin/Supabase schema_history corruption). Every other integration test in this
- * suite already safely avoids that via {@code @Import(TestContainersConfig.class)}'s
- * {@code @ServiceConnection}-backed container; this test reuses the exact same isolation rather
- * than introducing a second, less-proven mechanism.
- */
 @AutoConfigureMockMvc
 class OpenApiSpecExportIntegrationTest extends BaseIntegrationTest {
 
@@ -40,12 +27,10 @@ class OpenApiSpecExportIntegrationTest extends BaseIntegrationTest {
     @Test
     @DisplayName("PF-316: exports the live OpenAPI spec to target/openapi.json for TS client generation")
     void exportsOpenApiSpecToFile() throws Exception {
-        // act
         MvcResult result = mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andReturn();
 
-        // assert & verify
         String body = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(body).contains("\"openapi\"");
 

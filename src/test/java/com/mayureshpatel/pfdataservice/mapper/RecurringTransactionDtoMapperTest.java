@@ -13,25 +13,20 @@ import java.time.LocalDate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Verifies {@code RecurringTransactionDtoMapper}'s static {@code toDto} mapping (in {@link ToDtoMappingTests}), plus confirms the private constructor of this static-utility-only class is instantiable via reflection, solely to satisfy coverage tooling. */
 @DisplayName("RecurringTransactionDtoMapper Unit Tests")
 class RecurringTransactionDtoMapperTest {
 
     @Test
     @DisplayName("Private constructor should be accessible for coverage")
     void testPrivateConstructor() throws Exception {
-        // arrange
         Constructor<RecurringTransactionDtoMapper> constructor = RecurringTransactionDtoMapper.class.getDeclaredConstructor();
         constructor.setAccessible(true);
 
-        // act
         RecurringTransactionDtoMapper instance = constructor.newInstance();
 
-        // assert & verify
         assertNotNull(instance);
     }
 
-    /** {@code toDto} returns null for a null source, maps every field (including resolving the raw string {@code frequency} to its {@link com.mayureshpatel.pfdataservice.domain.transaction.Frequency} enum) when fully populated, and leaves {@code userId} null without throwing when the source leaves it null. */
     @Nested
     @DisplayName("Method: toDto")
     class ToDtoMappingTests {
@@ -45,17 +40,14 @@ class RecurringTransactionDtoMapperTest {
         @Test
         @DisplayName("should return null when source is null")
         void toDto_shouldReturnNullWhenSourceIsNull() {
-            // act
             RecurringTransactionDto result = RecurringTransactionDtoMapper.toDto(null, NO_PROJECTION);
 
-            // assert & verify
             assertNull(result);
         }
 
         @Test
         @DisplayName("should map all fields when source is fully populated")
         void toDto_shouldMapAllFields() {
-            // arrange
             LocalDate nextDate = LocalDate.now().plusDays(30);
             RecurringTransaction rt = RecurringTransaction.builder()
                     .id(1L)
@@ -66,10 +58,8 @@ class RecurringTransactionDtoMapperTest {
                     .active(true)
                     .build();
 
-            // act
             RecurringTransactionDto dto = RecurringTransactionDtoMapper.toDto(rt, projectionFor(rt));
 
-            // assert & verify
             assertNotNull(dto);
             assertEquals(rt.getId(), dto.id());
             assertEquals(rt.getUserId(), dto.userId());
@@ -82,17 +72,14 @@ class RecurringTransactionDtoMapperTest {
         @Test
         @DisplayName("should handle null userId")
         void toDto_shouldHandleNullUserId() {
-            // arrange
             RecurringTransaction rt = RecurringTransaction.builder()
                     .id(1L)
                     .userId(null)
                     .frequency("WEEKLY")
                     .build();
 
-            // act
             RecurringTransactionDto dto = RecurringTransactionDtoMapper.toDto(rt, projectionFor(rt));
 
-            // assert & verify
             assertNotNull(dto);
             assertNull(dto.userId());
         }

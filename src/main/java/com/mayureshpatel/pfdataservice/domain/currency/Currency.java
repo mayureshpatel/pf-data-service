@@ -6,10 +6,6 @@ import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.ToString;
 
-/**
- * ISO 4217 currency codes with display metadata.
- * Validates currency_code in accounts table.
- */
 @Getter
 @Builder(toBuilder = true)
 @ToString

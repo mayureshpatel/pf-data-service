@@ -10,13 +10,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Set;
 
-/**
- * Maps a JDBC {@link ResultSet} row to a {@link Category}, following the same
- * prefix/{@code hasColumn}-guarded convention as
- * {@link com.mayureshpatel.pfdataservice.repository.account.mapper.AccountRowMapper}. A
- * subcategory's parent is mapped one level deep via {@link #mapParent}, matching
- * {@code Category}'s own one-level-of-nesting design.
- */
 @Component
 public class CategoryRowMapper extends JdbcMapperUtils implements RowMapper<Category> {
 
@@ -30,16 +23,6 @@ public class CategoryRowMapper extends JdbcMapperUtils implements RowMapper<Cate
         return mapRow(rs, "");
     }
 
-    /**
-     * Maps the parent category from the result set.
-     *
-     * @param parentId The ID of the parent category.
-     * @param rs The result set containing parent category data.
-     * @param prefix The column prefix for parent category data.
-     * @param availableColumns The set of available columns in the result set.
-     * @return The mapped parent category or null if parentId is 0.
-     * @throws SQLException If an error occurs while accessing the result set.
-     */
     private static Category mapParent(long parentId, ResultSet rs, String prefix, Set<String> availableColumns) throws SQLException {
         if (parentId == 0) {
             return null;
@@ -64,14 +47,6 @@ public class CategoryRowMapper extends JdbcMapperUtils implements RowMapper<Cate
         return parentBuilder.build();
     }
 
-    /**
-     * Maps a ResultSet row to a Category object with prefix support.
-     *
-     * @param rs     the ResultSet containing the row data
-     * @param prefix the prefix to use for column names
-     * @return the mapped Category object
-     * @throws SQLException if an error occurs while accessing the ResultSet
-     */
     public static Category mapRow(ResultSet rs, String prefix) throws SQLException {
         String safePrefix = normalizePrefix(prefix);
         Set<String> availableColumns = getAvailableColumns(rs);
@@ -88,19 +63,10 @@ public class CategoryRowMapper extends JdbcMapperUtils implements RowMapper<Cate
         return builder.build();
     }
 
-    /**
-     * The one required column (PF-809: extracted from {@link #mapRow(ResultSet, String)}) --
-     * {@code null} whether the column is simply absent from the query or present but itself
-     * {@code null}, since either way there's no category to map.
-     */
     private static Long requireId(ResultSet rs, String safePrefix, Set<String> availableColumns) throws SQLException {
         return hasColumn(safePrefix + "id", availableColumns) ? getLongOrNull(rs, safePrefix + "id") : null;
     }
 
-    /**
-     * Every column besides {@code id} and the audit trail, each independently optional
-     * (PF-809: extracted from {@link #mapRow(ResultSet, String)}).
-     */
     private static void mapOptionalFields(Category.CategoryBuilder builder, ResultSet rs, String safePrefix, Set<String> availableColumns) throws SQLException {
         if (hasColumn(safePrefix + "user_id", availableColumns)) {
             builder.userId(getLongOrNull(rs, safePrefix + "user_id"));
@@ -120,10 +86,6 @@ public class CategoryRowMapper extends JdbcMapperUtils implements RowMapper<Cate
         }
     }
 
-    /**
-     * {@code parent_id} plus, when it's non-zero, the one-level-deep {@link #mapParent} hydration
-     * (PF-809: extracted from {@link #mapOptionalFields}).
-     */
     private static void mapParentReference(Category.CategoryBuilder builder, ResultSet rs, String safePrefix, Set<String> availableColumns) throws SQLException {
         if (!hasColumn(safePrefix + "parent_id", availableColumns)) {
             return;

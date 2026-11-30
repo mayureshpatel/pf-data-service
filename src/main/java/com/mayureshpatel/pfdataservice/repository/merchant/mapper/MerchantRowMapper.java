@@ -12,11 +12,6 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Set;
 
-/**
- * Maps a JDBC {@link ResultSet} row to a {@link Merchant}, following the same
- * prefix/{@code hasColumn}-guarded convention as
- * {@link com.mayureshpatel.pfdataservice.repository.account.mapper.AccountRowMapper}.
- */
 @Component
 public class MerchantRowMapper extends JdbcMapperUtils implements RowMapper<Merchant> {
 
@@ -25,15 +20,6 @@ public class MerchantRowMapper extends JdbcMapperUtils implements RowMapper<Merc
         return mapRow(rs, "");
     }
 
-    /**
-     * Maps a ResultSet row to a Merchant object with optional prefix for column names.
-     * Handles null values gracefully and uses builder pattern for construction.
-     *
-     * @param rs     ResultSet containing row data
-     * @param prefix Optional prefix for column names
-     * @return Merchant object constructed from ResultSet row
-     * @throws SQLException if there is an error accessing ResultSet
-     */
     public static Merchant mapRow(ResultSet rs, String prefix) throws SQLException {
         String safePrefix = normalizePrefix(prefix);
         Set<String> availableColumns = getAvailableColumns(rs);
@@ -61,17 +47,6 @@ public class MerchantRowMapper extends JdbcMapperUtils implements RowMapper<Merc
         return builder.build();
     }
 
-    /**
-     * Maps the optional location columns and the list query's computed columns, each only when
-     * present in the result set -- split out of {@link #mapRow(ResultSet, String)} to keep that
-     * method under the project's complexity threshold.
-     *
-     * @param builder          the merchant being built
-     * @param rs               ResultSet containing row data
-     * @param safePrefix       the normalized column prefix
-     * @param availableColumns the columns present in the result set
-     * @throws SQLException if there is an error accessing ResultSet
-     */
     private static void mapLocationColumns(Merchant.MerchantBuilder builder, ResultSet rs, String safePrefix,
                                            Set<String> availableColumns) throws SQLException {
         if (hasColumn(safePrefix + "city", availableColumns)) {
@@ -89,16 +64,6 @@ public class MerchantRowMapper extends JdbcMapperUtils implements RowMapper<Merc
         mapListColumns(builder, rs, safePrefix, availableColumns);
     }
 
-    /**
-     * Maps the list query's computed columns (PF-320, PF-986): the link, rule and live
-     * transaction counts and the similar names, each only when present in the result set.
-     *
-     * @param builder          the merchant being built
-     * @param rs               ResultSet containing row data
-     * @param safePrefix       the normalized column prefix
-     * @param availableColumns the columns present in the result set
-     * @throws SQLException if there is an error accessing ResultSet
-     */
     private static void mapListColumns(Merchant.MerchantBuilder builder, ResultSet rs, String safePrefix,
                                        Set<String> availableColumns) throws SQLException {
         if (hasColumn(safePrefix + "link_count", availableColumns)) {

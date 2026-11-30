@@ -26,11 +26,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * PF-897: the batch category endpoint against a real Postgres -- the real flow (parents, inherited
- * properties, idempotent second call, per-user scope) and atomic rollback when an insert fails
- * part-way through.
- */
 @AutoConfigureMockMvc
 class CategoryBatchIntegrationTest extends BaseIntegrationTest {
 
@@ -54,12 +49,10 @@ class CategoryBatchIntegrationTest extends BaseIntegrationTest {
             "INSERT INTO categories (user_id, name, type) VALUES (911, 'Housing', 'EXPENSE');"
     })
     void shouldCreateThenSkipEverything() throws Exception {
-        // arrange
         String body = objectMapper.writeValueAsString(new CategoryBatchRequest(List.of(
                 new CategoryBatchGroup("Housing", EXPENSE, "#112233", "home", List.of("Rent", "", "Repairs")),
                 new CategoryBatchGroup("Transfers", "TRANSFER", "#445566", "swap", List.of("Between accounts")))));
 
-        // act
         mockMvc.perform(post("/api/v1/categories/batch").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk())
@@ -72,7 +65,6 @@ class CategoryBatchIntegrationTest extends BaseIntegrationTest {
                 .andExpect(jsonPath("$.createdCount").value(0))
                 .andExpect(jsonPath("$.skipped.length()").value(5));
 
-        // assert & verify
         List<Category> mine = categoryRepository.findByUserId(910L);
         assertEquals(5, mine.size());
         Category housing = mine.stream().filter(c -> "Housing".equals(c.getName())).findFirst().orElseThrow();
@@ -92,15 +84,12 @@ class CategoryBatchIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should persist nothing when an insert fails part-way through the batch")
     @Sql(statements = "INSERT INTO users (id, username, email, password_hash, last_updated_by, created_at) VALUES (912, 'pf897u912', 'pf897u912@example.com', 'hash', 'system', NOW()) ON CONFLICT DO NOTHING;")
     void shouldRollBackEverythingOnFailure() {
-        // arrange -- the second group's color exceeds the column width, so its insert fails after the first group was written
         CategoryBatchRequest request = new CategoryBatchRequest(List.of(
                 new CategoryBatchGroup("First", EXPENSE, "#112233", null, List.of("One")),
                 new CategoryBatchGroup("Second", EXPENSE, "c".repeat(40), null, List.of("Two"))));
 
-        // act
         assertThrows(RuntimeException.class, () -> batchService.createBatch(912L, request));
 
-        // assert & verify
         assertEquals(0, categoryRepository.findByUserId(912L).size());
     }
 }

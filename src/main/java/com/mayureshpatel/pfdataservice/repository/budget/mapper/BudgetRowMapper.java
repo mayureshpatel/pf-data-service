@@ -11,13 +11,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Set;
 
-/**
- * Maps a JDBC {@link ResultSet} row to a {@link Budget}, following the same
- * prefix/{@code hasColumn}-guarded convention used throughout this package's sibling row mappers
- * (see {@link com.mayureshpatel.pfdataservice.repository.account.mapper.AccountRowMapper} for the
- * fullest-documented example). The embedded {@code category} is delegated to
- * {@link CategoryRowMapper}.
- */
 @Component
 public class BudgetRowMapper extends JdbcMapperUtils implements RowMapper<Budget> {
 
@@ -26,14 +19,6 @@ public class BudgetRowMapper extends JdbcMapperUtils implements RowMapper<Budget
         return mapRow(rs, "");
     }
 
-    /**
-     * Maps a ResultSet row to a Budget object using the specified prefix.
-     *
-     * @param rs      the ResultSet containing the row data
-     * @param prefix  the prefix to use for column names
-     * @return        the mapped Budget object
-     * @throws SQLException if an error occurs while accessing the ResultSet
-     */
     public static Budget mapRow(ResultSet rs, String prefix) throws SQLException {
         String safePrefix = normalizePrefix(prefix);
         Set<String> availableColumns = getAvailableColumns(rs);

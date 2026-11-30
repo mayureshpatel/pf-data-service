@@ -42,7 +42,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** Verifies {@code MerchantRuleService}'s CRUD, its defaults for a null match type and priority, and that a foreign or missing merchant or rule is rejected before anything is written. */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("MerchantRuleService Unit Tests")
 class MerchantRuleServiceTest {
@@ -83,24 +82,20 @@ class MerchantRuleServiceTest {
                 .build();
     }
 
-    /** {@code getRules} maps every repository row for the user to a {@link MerchantRuleDto} with its match counts (PF-985). */
     @Nested
     @DisplayName("getRules")
     class GetRulesTests {
         @Test
         @DisplayName("should return every rule with its match counts, reading the ledger once")
         void shouldReturnRulesWithCounts() {
-            // arrange
             MerchantRule rule = savedRule(USER_ID);
             List<DescriptionAmountDto> ledger = List.of(new DescriptionAmountDto("OLD STORE", new BigDecimal("-3.00")));
             when(merchantRuleRepository.findByUserId(USER_ID)).thenReturn(List.of(rule));
             when(transactionDescriptionRepository.findDescriptionAmounts(USER_ID)).thenReturn(ledger);
             when(matchCounter.count(List.of(rule), ledger)).thenReturn(Map.of(RULE_ID, new MerchantRuleMatchCounter.Counts(4, 11)));
 
-            // act
             List<MerchantRuleDto> result = service.getRules(USER_ID);
 
-            // assert & verify
             assertEquals(1, result.size());
             assertEquals(List.of("OLD"), result.get(0).keywords());
             assertEquals(USER_ID, result.get(0).userId());
@@ -114,26 +109,21 @@ class MerchantRuleServiceTest {
         @Test
         @DisplayName("should return an empty list without reading the ledger when the user has no rules")
         void shouldSkipLedgerWithoutRules() {
-            // arrange
             when(merchantRuleRepository.findByUserId(USER_ID)).thenReturn(List.of());
 
-            // act
             List<MerchantRuleDto> result = service.getRules(USER_ID);
 
-            // assert & verify
             assertTrue(result.isEmpty());
             verifyNoInteractions(transactionRepository, transactionDescriptionRepository, matchCounter);
         }
     }
 
-    /** {@code createRule} verifies the merchant is the user's, defaults a null match type to OR and a null priority to 0, and takes the owner from the user id argument. */
     @Nested
     @DisplayName("createRule")
     class CreateRuleTests {
         @Test
         @DisplayName("should create the rule with the request's fields and the session user as owner")
         void shouldCreate() {
-            // arrange
             User user = User.builder().id(USER_ID).build();
             when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
             when(merchantRuleRepository.insertAndReturnId(any())).thenReturn(42L);
@@ -141,10 +131,8 @@ class MerchantRuleServiceTest {
                     .merchantId(MERCHANT_ID).keywords(List.of(KEYWORD)).matchType(MatchType.AND).priority(7)
                     .minAmount(new BigDecimal("5.00")).maxAmount(new BigDecimal("20.00")).build();
 
-            // act
             Long result = service.createRule(USER_ID, request);
 
-            // assert & verify
             assertEquals(42L, result);
             verify(merchantService).requireOwnedMerchants(USER_ID, List.of(MERCHANT_ID));
             ArgumentCaptor<MerchantRule> captor = ArgumentCaptor.forClass(MerchantRule.class);
@@ -162,16 +150,13 @@ class MerchantRuleServiceTest {
         @Test
         @DisplayName("should default a null match type to OR and a null priority to 0")
         void shouldApplyDefaults() {
-            // arrange
             when(userRepository.findById(USER_ID)).thenReturn(Optional.of(User.builder().id(USER_ID).build()));
             when(merchantRuleRepository.insertAndReturnId(any())).thenReturn(42L);
             MerchantRuleCreateRequest request = MerchantRuleCreateRequest.builder()
                     .merchantId(MERCHANT_ID).keywords(List.of(KEYWORD)).build();
 
-            // act
             service.createRule(USER_ID, request);
 
-            // assert & verify
             ArgumentCaptor<MerchantRule> captor = ArgumentCaptor.forClass(MerchantRule.class);
             verify(merchantRuleRepository).insertAndReturnId(captor.capture());
             assertEquals(MatchType.OR, captor.getValue().getMatchType());
@@ -181,14 +166,12 @@ class MerchantRuleServiceTest {
         @Test
         @DisplayName("should throw and insert nothing when the merchant is not the user's")
         void shouldRejectForeignMerchant() {
-            // arrange
             when(userRepository.findById(USER_ID)).thenReturn(Optional.of(User.builder().id(USER_ID).build()));
             doThrow(new ResourceNotFoundException("Merchant not found.")).when(merchantService)
                     .requireOwnedMerchants(USER_ID, List.of(MERCHANT_ID));
             MerchantRuleCreateRequest request = MerchantRuleCreateRequest.builder()
                     .merchantId(MERCHANT_ID).keywords(List.of(KEYWORD)).build();
 
-            // act & assert & verify
             assertThrows(ResourceNotFoundException.class, () -> service.createRule(USER_ID, request));
             verify(merchantRuleRepository, never()).insertAndReturnId(any());
         }
@@ -196,18 +179,15 @@ class MerchantRuleServiceTest {
         @Test
         @DisplayName("should throw when the user does not exist")
         void shouldRejectMissingUser() {
-            // arrange
             when(userRepository.findById(USER_ID)).thenReturn(Optional.empty());
             MerchantRuleCreateRequest request = MerchantRuleCreateRequest.builder()
                     .merchantId(MERCHANT_ID).keywords(List.of(KEYWORD)).build();
 
-            // act & assert & verify
             assertThrows(ResourceNotFoundException.class, () -> service.createRule(USER_ID, request));
             verify(merchantRuleRepository, never()).insertAndReturnId(any());
         }
     }
 
-    /** {@code updateRule} requires the user's own rule and the user's own merchant, replaces the editable fields, and applies the same defaults as create. */
     @Nested
     @DisplayName("updateRule")
     class UpdateRuleTests {
@@ -218,14 +198,11 @@ class MerchantRuleServiceTest {
         @Test
         @DisplayName("should update the rule's fields and point it at the new merchant")
         void shouldUpdate() {
-            // arrange
             when(merchantRuleRepository.findById(RULE_ID)).thenReturn(Optional.of(savedRule(USER_ID)));
             when(merchantRuleRepository.update(any())).thenReturn(1);
 
-            // act
             int rows = service.updateRule(USER_ID, request().matchType(MatchType.OR).priority(9).build());
 
-            // assert & verify
             assertEquals(1, rows);
             verify(merchantService).requireOwnedMerchants(USER_ID, List.of(60L));
             ArgumentCaptor<MerchantRule> captor = ArgumentCaptor.forClass(MerchantRule.class);
@@ -239,13 +216,10 @@ class MerchantRuleServiceTest {
         @Test
         @DisplayName("should default a null match type to OR and a null priority to 0")
         void shouldApplyDefaults() {
-            // arrange
             when(merchantRuleRepository.findById(RULE_ID)).thenReturn(Optional.of(savedRule(USER_ID)));
 
-            // act
             service.updateRule(USER_ID, request().build());
 
-            // assert & verify
             ArgumentCaptor<MerchantRule> captor = ArgumentCaptor.forClass(MerchantRule.class);
             verify(merchantRuleRepository).update(captor.capture());
             assertEquals(MatchType.OR, captor.getValue().getMatchType());
@@ -255,11 +229,9 @@ class MerchantRuleServiceTest {
         @Test
         @DisplayName("should throw when the rule does not exist")
         void shouldRejectMissingRule() {
-            // arrange
             when(merchantRuleRepository.findById(RULE_ID)).thenReturn(Optional.empty());
             MerchantRuleUpdateRequest request = request().build();
 
-            // act & assert & verify
             assertThrows(ResourceNotFoundException.class, () -> service.updateRule(USER_ID, request));
             verify(merchantRuleRepository, never()).update(any());
         }
@@ -267,11 +239,9 @@ class MerchantRuleServiceTest {
         @Test
         @DisplayName("should throw AccessDeniedException when the rule belongs to another user")
         void shouldRejectForeignRule() {
-            // arrange
             when(merchantRuleRepository.findById(RULE_ID)).thenReturn(Optional.of(savedRule(OTHER_USER_ID)));
             MerchantRuleUpdateRequest request = request().build();
 
-            // act & assert & verify
             assertThrows(AccessDeniedException.class, () -> service.updateRule(USER_ID, request));
             verify(merchantRuleRepository, never()).update(any());
         }
@@ -279,42 +249,34 @@ class MerchantRuleServiceTest {
         @Test
         @DisplayName("should throw and update nothing when the merchant is not the user's")
         void shouldRejectForeignMerchant() {
-            // arrange
             when(merchantRuleRepository.findById(RULE_ID)).thenReturn(Optional.of(savedRule(USER_ID)));
             doThrow(new ResourceNotFoundException("Merchant not found.")).when(merchantService)
                     .requireOwnedMerchants(USER_ID, List.of(60L));
             MerchantRuleUpdateRequest request = request().build();
 
-            // act & assert & verify
             assertThrows(ResourceNotFoundException.class, () -> service.updateRule(USER_ID, request));
             verify(merchantRuleRepository, never()).update(any());
         }
     }
 
-    /** {@code deleteRule} deletes only the caller's own rule, scoped by user id. */
     @Nested
     @DisplayName("deleteRule")
     class DeleteRuleTests {
         @Test
         @DisplayName("should delete the user's rule")
         void shouldDelete() {
-            // arrange
             when(merchantRuleRepository.findById(RULE_ID)).thenReturn(Optional.of(savedRule(USER_ID)));
 
-            // act
             service.deleteRule(USER_ID, RULE_ID);
 
-            // assert & verify
             verify(merchantRuleRepository).deleteById(RULE_ID, USER_ID);
         }
 
         @Test
         @DisplayName("should throw when the rule does not exist")
         void shouldRejectMissingRule() {
-            // arrange
             when(merchantRuleRepository.findById(RULE_ID)).thenReturn(Optional.empty());
 
-            // act & assert & verify
             assertThrows(ResourceNotFoundException.class, () -> service.deleteRule(USER_ID, RULE_ID));
             verify(merchantRuleRepository, never()).deleteById(any(), any());
         }
@@ -322,20 +284,13 @@ class MerchantRuleServiceTest {
         @Test
         @DisplayName("should throw AccessDeniedException when the rule belongs to another user")
         void shouldRejectForeignRule() {
-            // arrange
             when(merchantRuleRepository.findById(RULE_ID)).thenReturn(Optional.of(savedRule(OTHER_USER_ID)));
 
-            // act & assert & verify
             assertThrows(AccessDeniedException.class, () -> service.deleteRule(USER_ID, RULE_ID));
             verify(merchantRuleRepository, never()).deleteById(any(), any());
         }
     }
 
-    /**
-     * {@code getRulesForMerchant} (PF-981) checks the merchant is the user's, keeps only that
-     * merchant's rules, and fills each with its match counts over the user's ledger and, since
-     * PF-985, its losses ranked among all of the user's rules.
-     */
     @Nested
     @DisplayName("getRulesForMerchant")
     class GetRulesForMerchantTests {
@@ -343,7 +298,6 @@ class MerchantRuleServiceTest {
         @Test
         @DisplayName("should return only the merchant's rules with their match counts and losses")
         void shouldReturnRulesWithCountsAndLosses() {
-            // arrange
             MerchantRule own = savedRule(USER_ID);
             MerchantRule other = MerchantRule.builder().id(101L).user(User.builder().id(USER_ID).build())
                     .keywords(List.of("FUEL")).matchType(MatchType.OR).priority(0)
@@ -356,10 +310,8 @@ class MerchantRuleServiceTest {
                     MerchantRuleOverlapReason.LONGER_KEYWORDS, 77L, "Kroger Fuel Center", null, 1, 3, List.of("OLD FUEL"));
             when(matchPreviewService.losses(USER_ID, List.of(own, other), own)).thenReturn(List.of(loss));
 
-            // act
             List<MerchantRuleDto> result = service.getRulesForMerchant(USER_ID, MERCHANT_ID);
 
-            // assert & verify
             assertEquals(1, result.size());
             assertEquals(RULE_ID, result.get(0).id());
             assertEquals(2, result.get(0).matchedDescriptionCount());
@@ -371,13 +323,10 @@ class MerchantRuleServiceTest {
         @Test
         @DisplayName("should return an empty list without reading the ledger when the merchant has no rules")
         void shouldSkipLedgerWithoutRules() {
-            // arrange
             when(merchantRuleRepository.findByUserId(USER_ID)).thenReturn(List.of());
 
-            // act
             List<MerchantRuleDto> result = service.getRulesForMerchant(USER_ID, MERCHANT_ID);
 
-            // assert & verify
             assertTrue(result.isEmpty());
             verifyNoInteractions(transactionRepository, transactionDescriptionRepository, matchCounter, matchPreviewService);
         }
@@ -385,11 +334,9 @@ class MerchantRuleServiceTest {
         @Test
         @DisplayName("should propagate not found for a merchant the user does not own")
         void shouldRejectForeignMerchant() {
-            // arrange
             when(merchantService.requireOwnedMerchant(USER_ID, MERCHANT_ID))
                     .thenThrow(new ResourceNotFoundException("Merchant not found"));
 
-            // act & assert & verify
             assertThrows(ResourceNotFoundException.class, () -> service.getRulesForMerchant(USER_ID, MERCHANT_ID));
             verifyNoInteractions(merchantRuleRepository, transactionRepository, transactionDescriptionRepository, matchCounter, matchPreviewService);
         }

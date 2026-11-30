@@ -16,35 +16,29 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/** Verifies {@code MerchantRuleDtoMapper.toDto}: null in gives null out, every field maps (nesting the merchant), and a null user or merchant maps to null without throwing. */
 @DisplayName("MerchantRuleDtoMapper Unit Tests")
 class MerchantRuleDtoMapperTest {
 
     @Test
     @DisplayName("Private constructor should be accessible for coverage")
     void testPrivateConstructor() throws Exception {
-        // arrange
         Constructor<MerchantRuleDtoMapper> constructor = MerchantRuleDtoMapper.class.getDeclaredConstructor();
         constructor.setAccessible(true);
 
-        // act
         MerchantRuleDtoMapper instance = constructor.newInstance();
 
-        // assert & verify
         assertNotNull(instance);
     }
 
     @Test
     @DisplayName("should return null when source is null")
     void toDto_shouldReturnNullWhenSourceIsNull() {
-        // act & assert & verify
         assertNull(MerchantRuleDtoMapper.toDto(null));
     }
 
     @Test
     @DisplayName("should map all fields when source is fully populated")
     void toDto_shouldMapAllFields() {
-        // arrange
         MerchantRule rule = MerchantRule.builder()
                 .id(1L)
                 .user(User.builder().id(100L).build())
@@ -56,10 +50,8 @@ class MerchantRuleDtoMapperTest {
                 .maxAmount(new BigDecimal("100.00"))
                 .build();
 
-        // act
         MerchantRuleDto dto = MerchantRuleDtoMapper.toDto(rule);
 
-        // assert & verify
         assertEquals(1L, dto.id());
         assertEquals(100L, dto.userId());
         assertEquals(List.of("KROGER", "FUEL"), dto.keywords());
@@ -75,13 +67,10 @@ class MerchantRuleDtoMapperTest {
     @Test
     @DisplayName("should handle null user and merchant")
     void toDto_shouldHandleNulls() {
-        // arrange
         MerchantRule rule = MerchantRule.builder().id(1L).keywords(List.of("TEST")).priority(10).build();
 
-        // act
         MerchantRuleDto dto = MerchantRuleDtoMapper.toDto(rule);
 
-        // assert & verify
         assertNull(dto.userId());
         assertNull(dto.merchant());
     }

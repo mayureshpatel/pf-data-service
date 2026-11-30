@@ -2,18 +2,10 @@ package com.mayureshpatel.pfdataservice.repository.merchant.query;
 
 import lombok.NoArgsConstructor;
 
-/**
- * SQL query constants for {@code MerchantRuleRepository}. A rule's keyword set lives in its own
- * {@code merchant_rule_keywords} table, fetched and replaced wholesale via the separate
- * {@code *_KEYWORD*} queries rather than joined into the rule's row, mirroring
- * {@code CategoryRuleQueries}.
- */
 @NoArgsConstructor(access = lombok.AccessLevel.PRIVATE)
 public final class MerchantRuleQueries {
 
     // language=SQL
-    // order is the same as category rules (and RuleOrdering): priority desc, summed keyword length
-    // desc as the specificity tie-break, then id asc so a full tie stays deterministic.
     public static final String FIND_ALL_BY_USER_ID = """
                 select mr.*,
                        m.name as merchant_name,
@@ -45,8 +37,6 @@ public final class MerchantRuleQueries {
             """;
 
     // language=SQL
-    // fetched separately and grouped by rule_id in the repository, since a join would turn the
-    // one-row-per-rule result into one-row-per-keyword.
     public static final String FIND_KEYWORDS_BY_USER_ID = """
             select mrk.rule_id, mrk.keyword
             from merchant_rule_keywords mrk
@@ -64,7 +54,6 @@ public final class MerchantRuleQueries {
             """;
 
     // language=SQL
-    // id is omitted from the column list so the BIGSERIAL default applies
     public static final String INSERT = """
                 insert into merchant_rules (merchant_id, priority, min_amount, max_amount, match_type, user_id, created_at, updated_at)
                 values (:merchantId, :priority, :minAmount, :maxAmount, :matchType, :userId, current_timestamp, current_timestamp)
@@ -78,13 +67,11 @@ public final class MerchantRuleQueries {
             """;
 
     // language=SQL
-    // the keyword set is replaced wholesale on update (delete then re-insert) rather than diffed
     public static final String DELETE_KEYWORDS_BY_RULE_ID = """
             delete from merchant_rule_keywords where rule_id = :ruleId
             """;
 
     // language=SQL
-    // ownership-scoped at the sql level too
     public static final String UPDATE = """
             update merchant_rules
             set merchant_id = :merchantId,
@@ -98,7 +85,6 @@ public final class MerchantRuleQueries {
             """;
 
     // language=SQL
-    // merchant_rule_keywords rows cascade-delete with the rule (ON DELETE CASCADE on rule_id)
     public static final String DELETE = """
             delete from merchant_rules where id = :id and user_id = :userId
             """;

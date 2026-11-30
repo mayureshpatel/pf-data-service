@@ -14,12 +14,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Set;
 
-/**
- * Maps a fully-joined transaction result set (with account, account_type,
- * category, parent category, and merchant) into a {@link Transaction} domain object.
- * Use this mapper with queries that include {@link com.mayureshpatel.pfdataservice.repository.transaction.query.TransactionQueries#ENRICHED_COLUMNS}
- * and {@link com.mayureshpatel.pfdataservice.repository.transaction.query.TransactionQueries#ENRICHED_JOINS}.
- */
 @Component
 public class TransactionDetailRowMapper extends JdbcMapperUtils implements RowMapper<Transaction> {
 
@@ -28,15 +22,6 @@ public class TransactionDetailRowMapper extends JdbcMapperUtils implements RowMa
         return mapRow(rs, "");
     }
 
-    /**
-     * Maps a fully-joined transaction result set (with account, account_type,
-     * category, parent category, and merchant) into a {@link Transaction} domain object.
-     *
-     * @param rs     the result set to map
-     * @param prefix the prefix to use for column names
-     * @return the mapped {@link Transaction} object
-     * @throws SQLException if an error occurs while accessing the result set
-     */
     public static Transaction mapRow(ResultSet rs, String prefix) throws SQLException {
         String safePrefix = normalizePrefix(prefix);
         Set<String> availableColumns = getAvailableColumns(rs);
@@ -50,11 +35,6 @@ public class TransactionDetailRowMapper extends JdbcMapperUtils implements RowMa
         return builder.build();
     }
 
-    /**
-     * {@code id}, the two embedded relations, {@code amount}, and the transaction date (PF-809:
-     * extracted from {@link #mapRow(ResultSet, String)}) -- {@code transaction_date} is preferred
-     * over the bare {@code date} alias when a query happens to expose both.
-     */
     private static void mapCoreFields(Transaction.TransactionBuilder builder, ResultSet rs, String safePrefix, Set<String> availableColumns) throws SQLException {
         if (availableColumns.contains(safePrefix + "id")) {
             builder.id(rs.getLong(safePrefix + "id"));
@@ -75,9 +55,6 @@ public class TransactionDetailRowMapper extends JdbcMapperUtils implements RowMa
         }
     }
 
-    /**
-     * Every remaining optional column (PF-809: extracted from {@link #mapRow(ResultSet, String)}).
-     */
     private static void mapRemainingFields(Transaction.TransactionBuilder builder, ResultSet rs, String safePrefix, Set<String> availableColumns) throws SQLException {
         if (availableColumns.contains(safePrefix + "post_date")) {
             builder.postDate(getOffsetDateTime(rs, safePrefix + "post_date"));

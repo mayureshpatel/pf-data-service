@@ -6,23 +6,6 @@ import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import lombok.Builder;
 
-/**
- * The request payload for creating a new {@code AccountType} lookup row (e.g. "Checking",
- * "Credit Card"). {@code isAsset} classifies whether the type represents money the user has
- * (checking, savings) versus money the user owes (credit cards) -- a display/grouping
- * distinction; net-worth totals are summed directly from each account's own balance regardless of
- * this flag (see {@code NetWorthService.breakdown}), so a liability-type account still
- * needs a negative stored balance to net out correctly.
- *
- * <p>a record (PF-849): a plain class with a Lombok-generated {@code isXxx()} getter made
- * springdoc/Jackson's reflection-based property ordering non-deterministic across separate JVM
- * invocations. the {@code @JsonProperty} overrides on the two boolean components pin this
- * endpoint's wire contract to "asset"/"active" (its existing shape, since the old Lombok class
- * stripped the "is" prefix per JavaBean convention) -- a bare record component would otherwise
- * serialize verbatim as "isAsset"/"isActive" instead, a breaking change. unlike the sibling
- * {@code AccountTypeDto} (read side), which has no such pinning and genuinely does emit
- * "isAsset"/"isActive" -- a pre-existing read/write asymmetry, not something this fix touches.
- */
 @Builder(toBuilder = true)
 public record AccountTypeCreateRequest(
         @NotNull(message = "Account type code cannot be null.")

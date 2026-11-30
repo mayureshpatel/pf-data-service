@@ -11,11 +11,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Set;
 
-/**
- * Maps a JDBC {@link ResultSet} row to a {@link FileImportHistory}, following the same
- * prefix/{@code hasColumn}-guarded convention as {@link AccountRowMapper}, which this class
- * delegates the embedded {@code account} column set to.
- */
 @Component
 public class FileImportHistoryRowMapper extends JdbcMapperUtils implements RowMapper<FileImportHistory> {
 
@@ -24,14 +19,6 @@ public class FileImportHistoryRowMapper extends JdbcMapperUtils implements RowMa
         return mapRow(rs, "");
     }
 
-    /**
-     * Maps a ResultSet row to a FileImportHistory object.
-     *
-     * @param rs     ResultSet containing the row data
-     * @param prefix Column prefix to use for mapping
-     * @return FileImportHistory object
-     * @throws SQLException if there is an error accessing the ResultSet
-     */
     public static FileImportHistory mapRow(ResultSet rs, String prefix) throws SQLException {
         String safePrefix = normalizePrefix(prefix);
         Set<String> availableColumns = getAvailableColumns(rs);

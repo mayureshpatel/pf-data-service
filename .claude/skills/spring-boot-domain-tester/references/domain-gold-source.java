@@ -13,10 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 
-/**
- * Gold Standard examples for Domain Object unit testing.
- * Demonstrates testing for logic, immutability, equality, and null safety.
- */
 @DisplayName("Domain Object Gold Standard Tests")
 class DomainGoldStandardTest {
 
@@ -65,7 +61,6 @@ class DomainGoldStandardTest {
         @Test
         @DisplayName("applyTransaction should return a NEW instance with updated balance")
         void applyTransaction_shouldReturnNewInstance() {
-            // arrange
             Account original = Account.builder()
                     .currentBalance(new BigDecimal("100.00"))
                     .build();
@@ -74,10 +69,8 @@ class DomainGoldStandardTest {
                     .amount(new BigDecimal("50.00"))
                     .build();
 
-            // act
             Account updated = original.applyTransaction(transaction);
 
-            // assert & verify
             assertNotSame(original, updated, "Should return a fresh instance");
             assertEquals(new BigDecimal("100.00"), original.getCurrentBalance(), "Original should remain unchanged");
             assertEquals(new BigDecimal("150.00"), updated.getCurrentBalance(), "New instance should have updated balance");
@@ -92,8 +85,8 @@ class DomainGoldStandardTest {
         @DisplayName("Equality should be based strictly on ID")
         void equality_shouldBeBasedOnId() {
             Account a1 = Account.builder().id(1L).name("Checking").build();
-            Account a2 = Account.builder().id(1L).name("Savings").build(); // Different name
-            Account a3 = Account.builder().id(2L).name("Checking").build(); // Different ID
+            Account a2 = Account.builder().id(1L).name("Savings").build();
+            Account a3 = Account.builder().id(2L).name("Checking").build();
 
             assertEquals(a1, a2, "Objects with same ID must be equal");
             assertNotEquals(a1, a3, "Objects with different ID must not be equal");

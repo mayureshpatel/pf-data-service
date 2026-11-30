@@ -6,7 +6,6 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Verifies {@link User}'s Lombok-generated builder, {@code toBuilder}, ID-based {@code equals}/{@code hashCode}, and that its {@code toString} surfaces the username while excluding the audit trail. */
 @DisplayName("User Domain Object Tests")
 class UserTest {
 
@@ -15,10 +14,8 @@ class UserTest {
     @Test
     @DisplayName("Builder should create User with correct fields")
     void builder_shouldCreateUser() {
-        // arrange
         TableAudit audit = TableAudit.insertAudit(null);
         
-        // act
         User user = User.builder()
                 .id(1L)
                 .username(USERNAME)
@@ -27,7 +24,6 @@ class UserTest {
                 .audit(audit)
                 .build();
 
-        // assert & verify
         assertEquals(1L, user.getId());
         assertEquals(USERNAME, user.getUsername());
         assertEquals("john@example.com", user.getEmail());
@@ -38,18 +34,15 @@ class UserTest {
     @Test
     @DisplayName("toBuilder should create a copy that can be modified")
     void toBuilder_shouldCreateMutableCopy() {
-        // arrange
         User original = User.builder()
                 .id(1L)
                 .username(USERNAME)
                 .build();
 
-        // act
         User modified = original.toBuilder()
                 .username("jane_doe")
                 .build();
 
-        // assert & verify
         assertNotSame(original, modified);
         assertEquals(1L, modified.getId());
         assertEquals("jane_doe", modified.getUsername());

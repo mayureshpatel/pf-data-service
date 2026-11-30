@@ -7,7 +7,6 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** Verifies {@code MerchantDto}'s record accessors map their constructor arguments 1:1. */
 @DisplayName("MerchantDto Structure Tests")
 class MerchantDtoTest {
 
@@ -32,10 +31,8 @@ class MerchantDtoTest {
     @Test
     @DisplayName("PF-986: should read an absent similar-names list as empty")
     void shouldDefaultSimilarNamesToEmpty() {
-        // act
         MerchantDto dto = MerchantDto.builder().id(1L).name("Starbucks").build();
 
-        // assert & verify
         assertEquals(List.of(), dto.similarNames());
     }
 }

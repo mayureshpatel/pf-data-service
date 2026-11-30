@@ -24,7 +24,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-/** Verifies {@code AuthenticationService}'s single {@code authenticate} method in {@link AuthenticateTests}. */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("AuthenticationService Unit Tests")
 class AuthenticationServiceTest {
@@ -45,14 +44,6 @@ class AuthenticationServiceTest {
     @InjectMocks
     private AuthenticationService authenticationService;
 
-    /**
-     * {@code authenticate} generates a JWT after delegating credential-checking to the
-     * {@code AuthenticationManager}, embedding {@code userId}/{@code email} claims only when the
-     * authenticated principal is this codebase's own {@link CustomUserDetails} -- a generic
-     * {@code UserDetails} (e.g. from a different auth source) still gets a token, just with an
-     * empty claims map. A failed authentication propagates the manager's exception without ever
-     * calling {@code userDetailsService}.
-     */
     @Nested
     @DisplayName("authenticate")
     class AuthenticateTests {
@@ -60,7 +51,6 @@ class AuthenticationServiceTest {
         @Test
         @DisplayName("should return token when user is an instance of CustomUserDetails")
         void shouldAuthenticateCustomUser() {
-            // arrange
             String username = USERNAME;
             String password = "password";
             String token = "jwt-token";
@@ -78,11 +68,9 @@ class AuthenticationServiceTest {
             IssuedRefreshToken issued = new IssuedRefreshToken(RAW, false, null);
             when(refreshTokenService.issue(argThat(u -> u.getId() == 1L), eq(false))).thenReturn(issued);
 
-            // act
             AuthenticationResult result = authenticationService.authenticate(request);
             AuthenticationResponse response = result.response();
 
-            // assert & verify
             assertNotNull(response);
             assertEquals(token, response.token());
             assertSame(issued, result.refreshToken());
@@ -95,7 +83,6 @@ class AuthenticationServiceTest {
         @Test
         @DisplayName("should return token when user is NOT an instance of CustomUserDetails")
         void shouldAuthenticateGenericUser() {
-            // arrange
             String username = USERNAME;
             String password = "password";
             String token = "jwt-token";
@@ -105,11 +92,9 @@ class AuthenticationServiceTest {
             when(userDetailsService.loadUserByUsername(username)).thenReturn(userDetails);
             when(jwtService.generateToken(anyMap(), eq(userDetails))).thenReturn(token);
 
-            // act
             AuthenticationResult result = authenticationService.authenticate(request);
             AuthenticationResponse response = result.response();
 
-            // assert & verify
             assertNotNull(response);
             assertEquals(token, response.token());
             verify(jwtService).generateToken(argThat(Map::isEmpty), eq(userDetails));
@@ -120,17 +105,14 @@ class AuthenticationServiceTest {
         @Test
         @DisplayName("should throw exception when authentication fails")
         void shouldThrowOnAuthFailure() {
-            // arrange
             AuthenticationRequest request = new AuthenticationRequest("user", "wrong", null);
             when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("Invalid credentials"));
 
-            // act & assert & verify
             assertThrows(BadCredentialsException.class, () -> authenticationService.authenticate(request));
             verify(userDetailsService, never()).loadUserByUsername(anyString());
         }
     }
 
-    /** {@code authenticate} passes {@code rememberMe} to the refresh token ({@code null} means false); {@code refresh} and {@code logout} delegate to the refresh-token service. */
     @Nested
     @DisplayName("refresh tokens")
     class RefreshTokenTests {
@@ -140,29 +122,23 @@ class AuthenticationServiceTest {
         @Test
         @DisplayName("should issue a remember-me refresh token when rememberMe is true")
         void shouldPassRememberMeTrue() {
-            // arrange
             CustomUserDetails userDetails = new CustomUserDetails(user);
             when(userDetailsService.loadUserByUsername(USERNAME)).thenReturn(userDetails);
             when(jwtService.generateToken(anyMap(), eq(userDetails))).thenReturn("jwt");
 
-            // act
             authenticationService.authenticate(new AuthenticationRequest(USERNAME, "pw", true));
 
-            // assert & verify
             verify(refreshTokenService).issue(any(User.class), eq(true));
         }
 
         @Test
         @DisplayName("should build a new access token for the renewed user with the same claims and slid cookie facts")
         void shouldRefresh() {
-            // arrange
             when(refreshTokenService.renew(RAW)).thenReturn(Optional.of(new RenewedRefreshToken(user, true, 1200L)));
             when(jwtService.generateToken(anyMap(), any(UserDetails.class))).thenReturn("new-jwt");
 
-            // act
             Optional<AuthenticationResult> result = authenticationService.refresh(RAW);
 
-            // assert & verify
             assertTrue(result.isPresent());
             assertEquals("new-jwt", result.get().response().token());
             assertEquals(RAW, result.get().refreshToken().rawToken());
@@ -175,10 +151,8 @@ class AuthenticationServiceTest {
         @Test
         @DisplayName("should return empty and build no token when the refresh token is rejected")
         void shouldRejectRefresh() {
-            // arrange
             when(refreshTokenService.renew("bad")).thenReturn(Optional.empty());
 
-            // act & assert & verify
             assertTrue(authenticationService.refresh("bad").isEmpty());
             verifyNoInteractions(jwtService);
         }
@@ -186,10 +160,8 @@ class AuthenticationServiceTest {
         @Test
         @DisplayName("should revoke the refresh token on logout")
         void shouldLogout() {
-            // act
             authenticationService.logout(RAW);
 
-            // assert & verify
             verify(refreshTokenService).revoke(RAW);
         }
     }

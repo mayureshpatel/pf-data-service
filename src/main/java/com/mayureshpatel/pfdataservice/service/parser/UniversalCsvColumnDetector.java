@@ -7,14 +7,6 @@ import lombok.extern.slf4j.Slf4j;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-/**
- * Fuzzy header-name column detection for {@link UniversalCsvParser} (PF-809: extracted to its
- * own class -- matching header name variants to a column role is a genuinely separate concern
- * from parsing rows once the mapping is known, and splitting it out of the parser itself is what
- * resolved {@code UniversalCsvParser}'s PMD {@code GodClass} flag: a method-level split alone
- * wouldn't have, since moving logic between methods in the same class doesn't change that class's
- * own total weighted complexity or how much foreign data it touches directly).
- */
 @Slf4j
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class UniversalCsvColumnDetector {
@@ -26,11 +18,6 @@ final class UniversalCsvColumnDetector {
     private static final Pattern DEBIT_PATTERN = Pattern.compile("^(debit|debit\\s*\\(?\\$\\)?)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern CREDIT_PATTERN = Pattern.compile("^(credit|credit\\s*\\(?\\$\\)?)$", Pattern.CASE_INSENSITIVE);
 
-    /**
-     * The resolved header names for a parsed file's columns, as identified by {@link #detect}.
-     * Any field may be null except {@code dateCol} and {@code descCol}, which {@link #detect}
-     * guarantees are set before returning.
-     */
     record ColumnMapping(
             String dateCol,
             String postDateCol,
@@ -41,19 +28,12 @@ final class UniversalCsvColumnDetector {
     ) {
     }
 
-    /**
-     * Identifies column mappings based on header names.
-     *
-     * @param headerMap Map of header names to column indices
-     * @return ColumnMapping object with identified column names
-     */
     static ColumnMapping detect(Map<String, Integer> headerMap) {
         MutableState state = new MutableState();
         for (String col : headerMap.keySet()) {
             matchColumn(col.trim(), col, state);
         }
 
-        // fallback: if "date" not found but "post date" is, use post date as date
         applyPostDateFallback(state);
         validateRequiredColumns(state);
 
@@ -63,13 +43,6 @@ final class UniversalCsvColumnDetector {
         return new ColumnMapping(state.dateCol, state.postDateCol, state.descCol, state.amountCol, state.debitCol, state.creditCol);
     }
 
-    /**
-     * Tries each pattern in turn against one header column, in the same mutually-exclusive order
-     * as before extraction (PF-809): a column already consumed by an earlier match for that same
-     * slot doesn't block it from being checked against the remaining patterns on a later column.
-     * Split across two equally-sized groups purely to stay under this rule's own method-level
-     * complexity threshold -- the two groups together are exactly the original single chain.
-     */
     private static void matchColumn(String cleanCol, String col, MutableState state) {
         if (matchDateDescGroup(cleanCol, col, state)) {
             return;
@@ -116,13 +89,11 @@ final class UniversalCsvColumnDetector {
         if (state.descCol == null) {
             throw new IllegalArgumentException("Could not find a valid 'Description' column in CSV headers.");
         }
-        // need either amount or (debit and credit)
         if (state.amountCol == null && state.debitCol == null && state.creditCol == null) {
             throw new IllegalArgumentException("Could not find valid 'Amount' or 'Debit/Credit' columns.");
         }
     }
 
-    /** The in-progress, independently-nullable column assignments {@link #matchColumn} fills in as {@link #detect} scans the header row. */
     private static final class MutableState {
         private String dateCol;
         private String postDateCol;

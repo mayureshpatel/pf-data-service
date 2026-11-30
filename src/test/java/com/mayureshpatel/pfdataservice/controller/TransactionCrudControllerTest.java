@@ -34,10 +34,6 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-/**
- * Unit tests for {@link TransactionCrudController}.
- * Follows the Gold Standard for controller testing.
- */
 @DisplayName("TransactionCrudController Unit Tests")
 @WithCustomMockUser(id = BaseControllerTest.USER_ID)
 class TransactionCrudControllerTest extends BaseControllerTest {
@@ -45,7 +41,6 @@ class TransactionCrudControllerTest extends BaseControllerTest {
     private static final String BASE_URL = "/api/v1/transactions";
     private static final Long TRANSACTION_ID = 1L;
 
-    /** {@code GET /api/v1/transactions/suggestions/transfers} delegates to {@code TransactionService#findPotentialTransfers}. */
     @Nested
     @DisplayName("getTransferSuggestions")
     class GetTransferSuggestionsTests {
@@ -59,7 +54,6 @@ class TransactionCrudControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code POST /api/v1/transactions/mark-as-transfer} passes the request body's id list straight through to {@code TransactionService#markAsTransfer}. */
     @Nested
     @DisplayName("markAsTransfer")
     class MarkAsTransferTests {
@@ -76,7 +70,6 @@ class TransactionCrudControllerTest extends BaseControllerTest {
         }
     }
 
-    /** A PF-831 addition: {@code POST /api/v1/transactions/unmark-as-transfer} passes the request body's id list straight through to {@code TransactionService#unmarkAsTransfer}. */
     @Nested
     @DisplayName("unmarkAsTransfer (PF-831)")
     class UnmarkAsTransferTests {
@@ -93,7 +86,6 @@ class TransactionCrudControllerTest extends BaseControllerTest {
         }
     }
 
-    /** A PF-848 addition: {@code POST /api/v1/transactions/backfill/transfer-types} returns the real corrected-row count from {@code TransactionService#backfillTransferTypes}. */
     @Nested
     @DisplayName("backfillTransferTypes (PF-848)")
     class BackfillTransferTypesTests {
@@ -109,7 +101,6 @@ class TransactionCrudControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code GET /api/v1/transactions} returns a {@link Page} built from request query params, and -- a PF-308 case -- a {@code tagId} query param is genuinely parsed into the {@link TransactionFilter} passed to the service, confirmed by inspecting the captured filter rather than just asserting the call happened. */
     @Nested
     @DisplayName("getTransactions")
     class GetTransactionsTests {
@@ -117,7 +108,6 @@ class TransactionCrudControllerTest extends BaseControllerTest {
         @DisplayName("GET should return paginated transactions")
         void getTransactions_shouldReturnPage() throws Exception {
             Page<TransactionDto> page = new PageImpl<>(List.of(), PageRequest.of(0, 10), 0);
-            // Resolve ambiguity by explicitly using TransactionFilter class
             when(transactionService.getTransactions(eq(USER_ID), any(TransactionFilter.class), any(Pageable.class))).thenReturn(page);
 
             mockMvc.perform(get(BASE_URL)
@@ -197,7 +187,6 @@ class TransactionCrudControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code GET /api/v1/transactions/count-by-category} delegates to {@code TransactionService#getCountByCategory}. */
     @Nested
     @DisplayName("getCountByCategory")
     class GetCountByCategoryTests {
@@ -210,7 +199,6 @@ class TransactionCrudControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code GET /api/v1/transactions/existing-categories} delegates to {@code TransactionService#getCategoriesWithTransactions}. */
     @Nested
     @DisplayName("getAllCategoriesWithTransactions")
     class GetAllCategoriesWithTransactionsTests {
@@ -223,7 +211,6 @@ class TransactionCrudControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code GET /api/v1/transactions/existing-merchants} delegates to {@code TransactionService#getMerchantsWithTransactions}. */
     @Nested
     @DisplayName("getAllMerchantsWithTransactions")
     class GetAllMerchantsWithTransactionsTests {
@@ -236,7 +223,6 @@ class TransactionCrudControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code POST /api/v1/transactions} creates the transaction and returns the affected-row count, and returns a 400 for a request missing required fields. */
     @Nested
     @DisplayName("createTransaction")
     class CreateTransactionTests {
@@ -264,7 +250,7 @@ class TransactionCrudControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST should return 400 when validation fails")
         void createTransaction_shouldReturn400() throws Exception {
-            TransactionCreateRequest request = TransactionCreateRequest.builder().build(); // Missing required fields
+            TransactionCreateRequest request = TransactionCreateRequest.builder().build();
 
             mockMvc.perform(post(BASE_URL)
                             .with(csrf())
@@ -274,7 +260,6 @@ class TransactionCrudControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code PATCH /api/v1/transactions/bulk} passes the request body's update list straight through to {@code TransactionService#updateTransactionsBulk} and returns its aggregated affected-row count. */
     @Nested
     @DisplayName("updateTransactionsBulk")
     class UpdateTransactionsBulkTests {
@@ -302,7 +287,6 @@ class TransactionCrudControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code DELETE /api/v1/transactions/bulk} passes the request body's id list straight through to {@code TransactionService#deleteTransactions} and returns 204. */
     @Nested
     @DisplayName("deleteTransactionsBulk")
     class DeleteTransactionsBulkTests {
@@ -319,7 +303,6 @@ class TransactionCrudControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code PUT /api/v1/transactions} updates the single transaction and returns the affected-row count. */
     @Nested
     @DisplayName("updateTransaction")
     class UpdateTransactionTests {
@@ -346,7 +329,6 @@ class TransactionCrudControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code DELETE /api/v1/transactions/{id}} returns 204 once {@code securityService.isTransactionOwner} authorizes the request, delegating the actual delete to {@code TransactionService#deleteTransaction}. */
     @Nested
     @DisplayName("deleteTransaction")
     class DeleteTransactionTests {
@@ -362,7 +344,6 @@ class TransactionCrudControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code DELETE} returns 404 when an authorized caller's transaction is nonetheless not found -- {@code TransactionService#deleteTransaction} throwing {@link ResourceNotFoundException} after {@code securityService.isTransactionOwner} already passed. */
     @Nested
     @DisplayName("Error Handling")
     class ErrorHandlingTests {
@@ -380,19 +361,16 @@ class TransactionCrudControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code GET /api/v1/transactions/descriptions} returns the authenticated user's distinct transaction descriptions, passing search, unlinkedOnly and paging to the service. */
     @Nested
     @DisplayName("getDescriptions")
     class GetDescriptionsTests {
         @Test
         @DisplayName("GET /descriptions should return the page and pass search, unlinkedOnly and paging")
         void getDescriptions_shouldReturnPage() throws Exception {
-            // arrange
             Page<TransactionDescriptionDto> page = new PageImpl<>(
                     List.of(new TransactionDescriptionDto("Costco", 3L, 7L, "Costco Wholesale")), PageRequest.of(1, 5), 6);
             when(transactionDescriptionService.getDescriptions(eq(USER_ID), eq("cos"), eq(true), any(Pageable.class))).thenReturn(page);
 
-            // act & assert & verify
             mockMvc.perform(get(BASE_URL + "/descriptions")
                             .param("search", "cos").param("unlinkedOnly", "true")
                             .param("page", "1").param("size", "5"))
@@ -407,11 +385,9 @@ class TransactionCrudControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("GET /descriptions should default unlinkedOnly to false")
         void getDescriptions_shouldDefaultUnlinkedOnly() throws Exception {
-            // arrange
             when(transactionDescriptionService.getDescriptions(eq(USER_ID), isNull(), eq(false), any(Pageable.class)))
                     .thenReturn(new PageImpl<>(List.of()));
 
-            // act & assert & verify
             mockMvc.perform(get(BASE_URL + "/descriptions")).andExpect(status().isOk());
             verify(transactionDescriptionService).getDescriptions(eq(USER_ID), isNull(), eq(false), any(Pageable.class));
         }
@@ -420,21 +396,18 @@ class TransactionCrudControllerTest extends BaseControllerTest {
         @WithAnonymousUser
         @DisplayName("GET /descriptions should reject an unauthenticated caller")
         void getDescriptions_requiresAuthentication() throws Exception {
-            // act & assert & verify -- no custom authentication entry point, so spring security answers 403
             mockMvc.perform(get(BASE_URL + "/descriptions")).andExpect(status().isForbidden());
 
             verifyNoInteractions(transactionService);
         }
     }
 
-    /** {@code GET /api/v1/transactions/description-groups} returns grouped descriptions, passing search, unlinkedOnly (default true) and paging to the service. */
     @Nested
     @DisplayName("getDescriptionGroups")
     class GetDescriptionGroupsTests {
         @Test
         @DisplayName("GET /description-groups should return the groups, page metadata and unlinked count")
         void getDescriptionGroups_shouldReturnPage() throws Exception {
-            // arrange
             TransactionDescriptionDto variant = new TransactionDescriptionDto("KROGER #431", 105L, null, null);
             DescriptionGroupPageDto page = new DescriptionGroupPageDto(
                     List.of(new DescriptionGroupDto("kroger", "KROGER", 1, 105L, List.of(variant), List.of("kroger fuel ctr"))),
@@ -442,7 +415,6 @@ class TransactionCrudControllerTest extends BaseControllerTest {
                     661L);
             when(transactionDescriptionService.getDescriptionGroups(eq(USER_ID), eq("kroger -fuel"), eq(false), any(Pageable.class))).thenReturn(page);
 
-            // act & assert & verify
             mockMvc.perform(get(BASE_URL + "/description-groups")
                             .param("search", "kroger -fuel").param("unlinkedOnly", "false")
                             .param("page", "1").param("size", "5"))
@@ -463,11 +435,9 @@ class TransactionCrudControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("GET /description-groups should default unlinkedOnly to true")
         void getDescriptionGroups_shouldDefaultUnlinkedOnly() throws Exception {
-            // arrange
             when(transactionDescriptionService.getDescriptionGroups(eq(USER_ID), isNull(), eq(true), any(Pageable.class)))
                     .thenReturn(new DescriptionGroupPageDto(List.of(), new PagedModel.PageMetadata(20, 0, 0, 0), 0L));
 
-            // act & assert & verify
             mockMvc.perform(get(BASE_URL + "/description-groups")).andExpect(status().isOk());
             verify(transactionDescriptionService).getDescriptionGroups(eq(USER_ID), isNull(), eq(true), any(Pageable.class));
         }
@@ -476,7 +446,6 @@ class TransactionCrudControllerTest extends BaseControllerTest {
         @WithAnonymousUser
         @DisplayName("GET /description-groups should reject an unauthenticated caller")
         void getDescriptionGroups_requiresAuthentication() throws Exception {
-            // act & assert & verify -- no custom authentication entry point, so spring security answers 403
             mockMvc.perform(get(BASE_URL + "/description-groups")).andExpect(status().isForbidden());
 
             verifyNoInteractions(transactionService);

@@ -18,12 +18,6 @@ import java.util.Random;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Proves {@link RuleOrdering} reproduces {@code CategoryRuleQueries.FIND_ALL_BY_USER_ID}'s
- * ordering (priority desc, summed keyword length desc, id asc) against a real PostgreSQL
- * instance, so the PF-900 match preview's Java ranking cannot drift from the order import and
- * "Apply rules" actually use.
- */
 @Import(CategoryRuleRepository.class)
 @DisplayName("RuleOrdering matches the SQL rule ordering (PostgreSQL)")
 class RuleOrderingMatchesSqlOrderingTest extends BaseRepositoryTest {
@@ -46,9 +40,6 @@ class RuleOrderingMatchesSqlOrderingTest extends BaseRepositoryTest {
     @Test
     @DisplayName("ranking each saved rule as an edited draft over the shuffled saved set reproduces the sql order")
     void rank_reproducesFindByUserIdOrder() {
-        // arrange -- on top of the baseline (priorities 10, 5, 1): full ties broken by id,
-        // multi-keyword sums, a lower id with a shorter sum, and keywords whose character count
-        // differs from their utf-16 length (postgres length() counts characters)
         insert(5, "BBBB");
         insert(5, "AAAA");
         insert(5, "CC", "DD");
@@ -69,10 +60,8 @@ class RuleOrderingMatchesSqlOrderingTest extends BaseRepositoryTest {
             Collections.shuffle(shuffled, new Random(saved.getId()));
             CategoryRule draft = saved.toBuilder().build();
 
-            // act
             List<CategoryRule> ranked = RuleOrdering.rank(shuffled, draft, saved.getId());
 
-            // assert & verify
             assertThat(ranked).extracting(CategoryRule::getId).containsExactlyElementsOf(expectedIds);
             assertThat(ranked).anySatisfy(rule -> assertThat(rule).isSameAs(draft));
         }

@@ -12,7 +12,6 @@ public final class AccountDtoMapper {
     private AccountDtoMapper() {
     }
 
-    // todo: refactor by using specific dto mappers
     public static AccountDto toDto(Account account) {
         if (account == null) {
             return null;

@@ -20,12 +20,6 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-/**
- * Pins the month-end boundary shared by the snapshot math and the Reports net worth view (PF-895) against a
- * real PostgreSQL instance. Every transaction is inserted in 2033, far from the baseline fixture's dates, so
- * the expected balances are exact: anything dated on the last day of a month, even 23:59:59 UTC, belongs to
- * that month, and an instant at 00:00 UTC on the first of the next month does not.
- */
 @Import({TransactionRepository.class, NetWorthRepository.class})
 @DisplayName("Snapshot month-end boundary Integration Tests (PostgreSQL)")
 class SnapshotMonthEndBoundaryTest extends BaseRepositoryTest {
@@ -57,7 +51,6 @@ class SnapshotMonthEndBoundaryTest extends BaseRepositoryTest {
                 .update();
     }
 
-    /** January: income 20 at 00:00 on the 31st and an expense of 10 at 23:59:59 on the 31st; February: an expense of 50 at 00:00 on the 1st. */
     @BeforeEach
     void seed() {
         insert("INCOME", "20.00", "2033-01-31T00:00:00Z");
@@ -72,29 +65,23 @@ class SnapshotMonthEndBoundaryTest extends BaseRepositoryTest {
     @Test
     @DisplayName("bug regression: should count last-day transactions inside the month and the first instant of the next month outside it (PF-895)")
     void shouldKeepTheLastDayInsideTheMonth() {
-        // arrange
         SnapshotService snapshotService = new SnapshotService(null, null, transactionRepository);
 
-        // act
         BigDecimal balance = snapshotService.calculateEndOfMonthBalance(account(), JANUARY_END);
 
-        // assert & verify -- only the february 1st expense of 50 is after january, so 1000 + 50
         assertEquals(0, new BigDecimal("1050.00").compareTo(balance), "expected 1050.00 but was " + balance);
     }
 
     @Test
     @DisplayName("bug regression: should agree with the net worth view's balance at the same month end (PF-895)")
     void shouldAgreeWithTheNetWorthView() {
-        // arrange
         SnapshotService snapshotService = new SnapshotService(null, null, transactionRepository);
         Map<YearMonth, BigDecimal> flows = netWorthRepository.findMonthlyNetFlow(USER_1, LocalDate.of(2033, 1, 1)).get(CHECKING);
         assertNotNull(flows);
 
-        // act
         BigDecimal snapshot = snapshotService.calculateEndOfMonthBalance(account(), JANUARY_END);
         BigDecimal netWorth = NetWorthBalances.balanceAt(CURRENT_BALANCE, flows, JANUARY_END, TODAY);
 
-        // assert & verify
         assertEquals(0, netWorth.compareTo(snapshot), "snapshot " + snapshot + " but net worth view " + netWorth);
     }
 }

@@ -20,12 +20,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
-/**
- * Parser for Capital One credit card CSV exports ({@code Transaction Date}, {@code Description},
- * separate {@code Debit}/{@code Credit} columns). A malformed row is collected as an error rather
- * than failing immediately, so the whole file's errors can be reported together; if any row
- * fails, the whole parse throws rather than returning a partial result.
- */
 @Component
 public class CapitalOneCsvParser implements TransactionParser {
     private static final String HEADER_DATE = "Transaction Date";
@@ -49,25 +43,16 @@ public class CapitalOneCsvParser implements TransactionParser {
             .setIgnoreSurroundingSpaces(true)
             .get();
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public BankName getBankName() {
         return BankName.CAPITAL_ONE;
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public boolean isCreditCard() {
         return true;
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public Stream<Transaction> parse(Long accountId, InputStream inputStream) {
         BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
@@ -110,12 +95,6 @@ public class CapitalOneCsvParser implements TransactionParser {
         }
     }
 
-    /**
-     * Parses a CSV record into a {@link Transaction}.
-     *
-     * @param csvRecord the CSV record to parse
-     * @return the parsed Transaction
-     */
     private Transaction parseTransaction(CSVRecord csvRecord) {
         Transaction transaction = Transaction.builder()
                 .transactionDate(parseDate(csvRecord.get(HEADER_DATE), DATE_FORMATTER))
@@ -128,12 +107,6 @@ public class CapitalOneCsvParser implements TransactionParser {
         return transaction;
     }
 
-    /**
-     * Calculates the net amount for a transaction based on credit and debit amounts.
-     *
-     * @param csvRecord the CSV record containing the credit and debit amounts
-     * @return the net amount
-     */
     private BigDecimal calculateNetAmount(CSVRecord csvRecord) {
         BigDecimal credit = parseAmount(csvRecord, HEADER_CREDIT);
         BigDecimal debit = parseAmount(csvRecord, HEADER_DEBIT);

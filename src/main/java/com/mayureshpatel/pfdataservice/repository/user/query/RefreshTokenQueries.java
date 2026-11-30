@@ -2,10 +2,6 @@ package com.mayureshpatel.pfdataservice.repository.user.query;
 
 import lombok.NoArgsConstructor;
 
-/**
- * SQL query constants for {@code RefreshTokenRepository}. Every write that targets "live" tokens
- * guards on {@code revoked_at is null} so revoking stays idempotent and keeps the first revoke time.
- */
 @NoArgsConstructor(access = lombok.AccessLevel.PRIVATE)
 public final class RefreshTokenQueries {
 

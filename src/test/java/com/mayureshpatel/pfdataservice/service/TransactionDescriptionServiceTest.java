@@ -23,11 +23,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * Unit tests for {@link TransactionDescriptionService}: the description picker's delegation and the
- * Unlinked tab's grouping, paging and unlinked count (moved from {@code TransactionServiceTest} in
- * PF-994).
- */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("TransactionDescriptionService Unit Tests")
 class TransactionDescriptionServiceTest {
@@ -40,28 +35,23 @@ class TransactionDescriptionServiceTest {
     @InjectMocks
     private TransactionDescriptionService transactionDescriptionService;
 
-    /** {@code getDescriptions} hands the user id, filters and page straight to the repository. */
     @Nested
     @DisplayName("getDescriptions")
     class GetDescriptionsTests {
         @Test
         @DisplayName("should delegate to the repository with the user id")
         void shouldDelegate() {
-            // arrange
             Pageable pageable = PageRequest.of(0, 20);
             Page<TransactionDescriptionDto> page = new PageImpl<>(List.of(new TransactionDescriptionDto("Costco", 3L, null, null)));
             when(transactionDescriptionRepository.findDescriptions(USER_ID, "cos", true, pageable)).thenReturn(page);
 
-            // act
             Page<TransactionDescriptionDto> result = transactionDescriptionService.getDescriptions(USER_ID, "cos", true, pageable);
 
-            // assert & verify
             assertSame(page, result);
             verify(transactionDescriptionRepository).findDescriptions(USER_ID, "cos", true, pageable);
         }
     }
 
-    /** {@code getDescriptionGroups} groups the repository's full description list, pages the groups and counts unlinked descriptions. */
     @Nested
     @DisplayName("getDescriptionGroups")
     class GetDescriptionGroupsTests {
@@ -74,13 +64,10 @@ class TransactionDescriptionServiceTest {
         @Test
         @DisplayName("should group, page and count unlinked descriptions")
         void shouldGroupAndPage() {
-            // arrange
             when(transactionDescriptionRepository.findAllDescriptions(USER_ID, false)).thenReturn(rows);
 
-            // act
             DescriptionGroupPageDto result = transactionDescriptionService.getDescriptionGroups(USER_ID, null, false, PageRequest.of(0, 2));
 
-            // assert & verify
             assertEquals(List.of("kroger", "kroger fuel ctr"), result.content().stream().map(DescriptionGroupDto::key).toList());
             assertEquals(3L, result.page().totalElements());
             assertEquals(2L, result.page().totalPages());
@@ -92,14 +79,11 @@ class TransactionDescriptionServiceTest {
         @Test
         @DisplayName("should return the last partial page and an empty page past the end")
         void shouldPageToTheEnd() {
-            // arrange
             when(transactionDescriptionRepository.findAllDescriptions(USER_ID, true)).thenReturn(rows);
 
-            // act
             DescriptionGroupPageDto last = transactionDescriptionService.getDescriptionGroups(USER_ID, null, true, PageRequest.of(1, 2));
             DescriptionGroupPageDto past = transactionDescriptionService.getDescriptionGroups(USER_ID, null, true, PageRequest.of(5, 2));
 
-            // assert & verify
             assertEquals(List.of("publix"), last.content().stream().map(DescriptionGroupDto::key).toList());
             assertEquals(List.of(), past.content());
             assertEquals(3L, past.page().totalElements());
@@ -108,13 +92,10 @@ class TransactionDescriptionServiceTest {
         @Test
         @DisplayName("should apply the search to the groups but not to the unlinked count")
         void shouldSearchWithoutChangingCount() {
-            // arrange
             when(transactionDescriptionRepository.findAllDescriptions(USER_ID, true)).thenReturn(rows);
 
-            // act
             DescriptionGroupPageDto result = transactionDescriptionService.getDescriptionGroups(USER_ID, "kroger -fuel", true, PageRequest.of(0, 20));
 
-            // assert & verify
             assertEquals(List.of("kroger"), result.content().stream().map(DescriptionGroupDto::key).toList());
             assertEquals(List.of("kroger fuel ctr"), result.content().get(0).similarKeys());
             assertEquals(3L, result.unlinkedDescriptionCount());

@@ -18,17 +18,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Tells the merchants page whether a merchant's saved rules already cover descriptions just linked
- * to it (PF-984), so it offers a new rule only when one would add something.
- *
- * <p>A description is covered when the rule import would pick for it
- * ({@link ImportMerchantResolver#firstMatchingRule}, over all the user's rules in rule order)
- * points at this merchant. A rule of another merchant that ranks first wins the description, so it
- * is not covered even if one of this merchant's rules also matches. Descriptions carry no amount,
- * so a rule with an amount range never covers one: it would only match some of its transactions.
- * The user's rules are loaded once per call.
- */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -38,14 +27,6 @@ public class MerchantRuleCoverageService {
     private final MerchantService merchantService;
     private final ImportMerchantResolver importMerchantResolver;
 
-    /**
-     * Finds which descriptions the merchant's rules already win.
-     *
-     * @param userId  the signed-in user
-     * @param request the merchant and the descriptions to check
-     * @return the covered descriptions and the rules that win them
-     * @throws ResourceNotFoundException if the merchant is not one of the caller's own
-     */
     public MerchantRuleCoverageDto coverage(Long userId, MerchantRuleCoverageRequest request) {
         Long merchantId = merchantService.requireOwnedMerchant(userId, request.merchantId()).getId();
         List<MerchantRule> rules = merchantRuleRepository.findByUserId(userId);
@@ -64,7 +45,6 @@ public class MerchantRuleCoverageService {
             }
         }
 
-        // rules came in rule order, so list the winners in that order too
         List<MerchantRuleRefDto> refs = rules.stream()
                 .filter(rule -> winners.containsKey(rule.getId()))
                 .map(MerchantRuleMatchPreviewService::toRef)

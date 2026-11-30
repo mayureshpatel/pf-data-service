@@ -33,11 +33,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * End-to-end session renewal (PF-899) against a real database: remember-me login, silent refresh whose new
- * access token reaches a protected endpoint, logout ending the session, and the idle and absolute windows,
- * which are driven by swapping in a movable {@link Clock} (the JWT itself keeps using real time).
- */
 @AutoConfigureMockMvc
 @Import(SessionRenewalIntegrationTest.MovableClockConfig.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -60,7 +55,6 @@ class SessionRenewalIntegrationTest extends BaseIntegrationTest {
 
     private String username;
 
-    /** A {@link Clock} that tests can advance; the refresh-token service reads time only through it. */
     static class MovableClock extends Clock {
         private Instant now = START;
 
@@ -88,7 +82,6 @@ class SessionRenewalIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** Replaces the system clock bean with the movable one for this test's context only. */
     @TestConfiguration(proxyBeanMethods = false)
     static class MovableClockConfig {
         @Bean
@@ -134,17 +127,14 @@ class SessionRenewalIntegrationTest extends BaseIntegrationTest {
     @Test
     @DisplayName("remember-me login, then refresh returns a working access token and a slid cookie")
     void loginThenRefresh() throws Exception {
-        // arrange
         MvcResult login = login(true);
         String cookie = cookieValue(login);
         assertThat(login.getResponse().getHeader(HttpHeaders.SET_COOKIE)).contains(MAX_AGE + Duration.ofDays(14).toSeconds());
         assertThat(login.getResponse().getContentAsString()).doesNotContain(cookie);
         clock.advance(Duration.ofDays(3));
 
-        // act
         MvcResult refreshed = refresh(cookie);
 
-        // assert & verify
         assertThat(refreshed.getResponse().getStatus()).isEqualTo(200);
         assertThat(refreshed.getResponse().getHeader(HttpHeaders.SET_COOKIE)).contains(MAX_AGE + Duration.ofDays(14).toSeconds());
         JsonNode body = objectMapper.readTree(refreshed.getResponse().getContentAsString());
@@ -155,14 +145,11 @@ class SessionRenewalIntegrationTest extends BaseIntegrationTest {
     @Test
     @DisplayName("logout revokes the session so a later refresh gets 401 and a cleared cookie")
     void logoutThenRefresh() throws Exception {
-        // arrange
         String cookie = cookieValue(login(true));
 
-        // act
         mockMvc.perform(post(AUTH + "logout").cookie(cookieOf(cookie))).andExpect(status().isNoContent());
         MvcResult refreshed = refresh(cookie);
 
-        // assert & verify
         assertThat(refreshed.getResponse().getStatus()).isEqualTo(401);
         assertThat(refreshed.getResponse().getHeader(HttpHeaders.SET_COOKIE)).contains(MAX_AGE+"0");
     }
@@ -170,15 +157,12 @@ class SessionRenewalIntegrationTest extends BaseIntegrationTest {
     @Test
     @DisplayName("an idle remember-me session is rejected after 14 days but survives while used")
     void idleWindow() throws Exception {
-        // arrange
         String cookie = cookieValue(login(true));
 
-        // act & assert: used every 10 days it stays alive past the 14-day idle window...
         clock.advance(Duration.ofDays(10));
         assertThat(refresh(cookie).getResponse().getStatus()).isEqualTo(200);
         clock.advance(Duration.ofDays(10));
         assertThat(refresh(cookie).getResponse().getStatus()).isEqualTo(200);
-        // ...but 15 idle days end it
         clock.advance(Duration.ofDays(15));
         assertThat(refresh(cookie).getResponse().getStatus()).isEqualTo(401);
     }
@@ -186,10 +170,8 @@ class SessionRenewalIntegrationTest extends BaseIntegrationTest {
     @Test
     @DisplayName("the 60-day absolute window ends even a constantly used remember-me session")
     void absoluteWindow() throws Exception {
-        // arrange
         String cookie = cookieValue(login(true));
 
-        // act & assert
         for (int day = 9; day < 60; day += 9) {
             clock.advance(Duration.ofDays(9));
             assertThat(refresh(cookie).getResponse().getStatus()).isEqualTo(200);
@@ -201,12 +183,10 @@ class SessionRenewalIntegrationTest extends BaseIntegrationTest {
     @Test
     @DisplayName("a session-only session gets a cookie without Max-Age and ends after 8 idle hours")
     void sessionOnly() throws Exception {
-        // arrange
         MvcResult login = login(false);
         assertThat(login.getResponse().getHeader(HttpHeaders.SET_COOKIE)).doesNotContain(MAX_AGE_NAME);
         String cookie = cookieValue(login);
 
-        // act & assert
         clock.advance(Duration.ofHours(7));
         MvcResult refreshed = refresh(cookie);
         assertThat(refreshed.getResponse().getStatus()).isEqualTo(200);
@@ -218,7 +198,6 @@ class SessionRenewalIntegrationTest extends BaseIntegrationTest {
     @Test
     @DisplayName("refresh and logout are reachable without a Bearer token, and a bad cookie gets 401")
     void unauthenticatedAccess() throws Exception {
-        // act & assert
         assertThat(refresh("garbage").getResponse().getStatus()).isEqualTo(401);
         mockMvc.perform(post(AUTH + "logout")).andExpect(status().isNoContent());
         mockMvc.perform(post(REFRESH_URI)).andExpect(status().isUnauthorized());
@@ -227,7 +206,6 @@ class SessionRenewalIntegrationTest extends BaseIntegrationTest {
     @Test
     @DisplayName("CORS allows credentialed calls from the configured origin only, echoing it rather than using a wildcard")
     void corsCredentials() throws Exception {
-        // act & assert
         mockMvc.perform(options(REFRESH_URI).header(HttpHeaders.ORIGIN, "http://localhost:4200")
                         .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST"))
                 .andExpect(status().isOk())

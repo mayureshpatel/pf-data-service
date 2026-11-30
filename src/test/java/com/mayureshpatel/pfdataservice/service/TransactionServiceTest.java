@@ -49,16 +49,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-/**
- * Verifies {@code TransactionService}'s CRUD, transfer-marking, bulk operations, and lookup
- * methods, one {@code @Nested} class per method below. Every method that touches an account
- * balance does so through {@code AccountBalanceUpdateService#applyWithRetry}, mocked here (via
- * {@link #setUp()}) to simply apply its transform once rather than exercise the real retry loop --
- * that retry behavior has its own dedicated {@code AccountBalanceUpdateServiceTest} -- so this
- * class's own balance-correctness tests instead capture and apply the real {@link UnaryOperator}
- * transform passed to {@code applyWithRetry} (a PF-858 pattern) to prove the transform itself
- * computes the right new balance, not merely that the method was called with *some* transform.
- */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("TransactionService Unit Tests")
 class TransactionServiceTest {
@@ -85,10 +75,6 @@ class TransactionServiceTest {
 
     @org.junit.jupiter.api.BeforeEach
     void setUp() {
-        // PF-854: mimics the real service's success path (apply the transform once, return the
-        // result) so every pre-existing test's balance-dependent assertions keep working without
-        // each one needing its own stub -- tests that care about retry mechanics specifically now
-        // live in AccountBalanceUpdateServiceTest, the shared helper's own dedicated test class.
         lenient().when(accountBalanceUpdateService.applyWithRetry(any(), any(), any()))
                 .thenAnswer(invocation -> {
                     Account account = invocation.getArgument(1);
@@ -109,56 +95,36 @@ class TransactionServiceTest {
         return Account.builder().id(ACCOUNT_ID).userId(uid).currentBalance(new BigDecimal("1000.00")).version(1L).build();
     }
 
-    /** {@code findPotentialTransfers} passes the user's recent non-transfer transactions straight through to {@code TransferMatcher#findMatches} and returns its suggestions unmodified. */
     @Nested
     @DisplayName("findPotentialTransfers")
     class FindPotentialTransfersTests {
         @Test
         @DisplayName("should return transfer matches from matcher")
         void shouldReturnMatches() {
-            // arrange
             when(transactionRepository.findRecentNonTransferTransactions(eq(USER_ID), any())).thenReturn(List.of());
             when(transferMatcher.findMatches(anyList())).thenReturn(List.of(new TransferSuggestionDto(null, null, 0.9)));
 
-            // act
             List<TransferSuggestionDto> result = transactionService.findPotentialTransfers(USER_ID);
 
-            // assert & verify
             assertEquals(1, result.size());
             verify(transferMatcher).findMatches(anyList());
         }
     }
 
-    /**
-     * {@code markAsTransfer} reclassifies each given transaction's type -- INCOME to TRANSFER_IN,
-     * EXPENSE to TRANSFER_OUT -- in one batched {@code updateAll} call, re-deriving each affected
-     * account's balance along the way; ownership of every transaction (via its account) and
-     * existence of every referenced account (PF-818) are both checked before anything is written.
-     * The suite's last test uses the real, non-mocked {@code AccountBalanceUpdateService} (a PF-854
-     * acceptance case) to prove that a mid-batch optimistic-locking conflict-then-retry on one
-     * transaction's account doesn't disturb any other transaction processed in the same call --
-     * each loop iteration re-fetches its own account fresh and carries no state from prior
-     * iterations, so this holds by construction across all four of this service's similar
-     * multi-transaction loops (this method, {@code unmarkAsTransfer}, {@code
-     * backfillTransferTypes}, {@code deleteTransactions}), not merely by coincidence in this one.
-     */
     @Nested
     @DisplayName("markAsTransfer")
     class MarkAsTransferTests {
         @Test
         @DisplayName("should convert INCOME to TRANSFER_IN and update account balance")
         void shouldMarkCorrectly() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             Transaction t1 = Transaction.builder().id(1L).type(TransactionType.INCOME).amount(BigDecimal.TEN).account(account).build();
             when(transactionRepository.findAllById(eq(USER_ID), anyList())).thenReturn(List.of(t1));
 
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
 
-            // act
             transactionService.markAsTransfer(USER_ID, List.of(1L));
 
-            // assert & verify
             verify(transactionRepository).updateAll(eq(USER_ID), argThat(list -> list.get(0).getType() == TransactionType.TRANSFER_IN));
             verify(accountBalanceUpdateService).applyWithRetry(eq(USER_ID), eq(account), any());
         }
@@ -166,17 +132,14 @@ class TransactionServiceTest {
         @Test
         @DisplayName("should convert EXPENSE to TRANSFER_OUT")
         void shouldMarkExpenseCorrectly() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             Transaction t = Transaction.builder().id(1L).type(TransactionType.EXPENSE).amount(BigDecimal.ONE).account(account).build();
             when(transactionRepository.findAllById(eq(USER_ID), anyList())).thenReturn(List.of(t));
 
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
 
-            // act
             transactionService.markAsTransfer(USER_ID, List.of(1L));
 
-            // assert & verify
             verify(transactionRepository).updateAll(eq(USER_ID), argThat(list -> list.get(0).getType() == TransactionType.TRANSFER_OUT));
         }
 
@@ -184,16 +147,13 @@ class TransactionServiceTest {
         @EnumSource(value = TransactionType.class, names = {"CONTRIBUTION", "EMPLOYER_CONTRIBUTION", "EARNINGS"})
         @DisplayName("should reject contribution/earnings rows, which are never transfers, and change nothing")
         void shouldRejectContributionTypes(TransactionType type) {
-            // arrange
             Account account = createMockAccount(USER_ID);
             Transaction t = Transaction.builder().id(1L).type(type).amount(BigDecimal.TEN).account(account).build();
             when(transactionRepository.findAllById(eq(USER_ID), anyList())).thenReturn(List.of(t));
 
-            // act
             IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                     () -> transactionService.markAsTransfer(USER_ID, List.of(1L)));
 
-            // assert & verify
             assertTrue(ex.getMessage().contains("cannot be marked as a transfer"));
             verify(transactionRepository, never()).updateAll(any(), any());
             verify(accountBalanceUpdateService, never()).applyWithRetry(any(), any(), any());
@@ -202,12 +162,10 @@ class TransactionServiceTest {
         @Test
         @DisplayName("should throw AccessDeniedException if user does not own transaction")
         void shouldThrowOnAccessDenied() {
-            // arrange
             Account otherAccount = createMockAccount(999L);
             Transaction t = Transaction.builder().id(1L).account(otherAccount).build();
             when(transactionRepository.findAllById(eq(USER_ID), anyList())).thenReturn(List.of(t));
 
-            // act & assert & verify
             assertThrows(AccessDeniedException.class, () -> transactionService.markAsTransfer(USER_ID, List.of(1L)));
         }
 
@@ -216,13 +174,11 @@ class TransactionServiceTest {
                 + "exists (PF-818) -- representative for this exact defensive shape, also shared "
                 + "unchanged by unmarkAsTransfer and backfillTransferTypes; see PF-818 resolution")
         void shouldThrowOnAccountNotFound() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             Transaction t = Transaction.builder().id(1L).type(TransactionType.INCOME).amount(BigDecimal.TEN).account(account).build();
             when(transactionRepository.findAllById(eq(USER_ID), anyList())).thenReturn(List.of(t));
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.empty());
 
-            // act & assert & verify
             assertThrows(ResourceNotFoundException.class, () -> transactionService.markAsTransfer(USER_ID, List.of(1L)));
             verify(transactionRepository, never()).updateAll(any(), any());
         }
@@ -238,14 +194,12 @@ class TransactionServiceTest {
                 + "iterations, so an internal retry on iteration N is invisible to iterations "
                 + "before or after it by construction, not by coincidence")
         void shouldRetryMidBatchWithoutDisturbingOtherTransactions() {
-            // arrange -- two transactions on two DIFFERENT accounts; the first account's balance
-            // update conflicts once then succeeds, the second succeeds immediately
             AccountBalanceUpdateService realAccountBalanceUpdateService = new AccountBalanceUpdateService(accountRepository);
             TransactionService serviceUnderTest = new TransactionService(
                     transactionRepository, accountRepository, categoryRepository, categorizer,
                     categoryRuleRepository, transferMatcher, merchantService, realAccountBalanceUpdateService);
 
-            Account account1 = createMockAccount(USER_ID); // id = ACCOUNT_ID
+            Account account1 = createMockAccount(USER_ID);
             Account account2 = Account.builder().id(NEW_ACCOUNT_ID).userId(USER_ID).currentBalance(new BigDecimal("500.00")).version(1L).build();
             Transaction t1 = Transaction.builder().id(1L).type(TransactionType.INCOME).amount(BigDecimal.TEN).account(account1).build();
             Transaction t2 = Transaction.builder().id(2L).type(TransactionType.INCOME).amount(BigDecimal.TEN).account(account2).build();
@@ -263,11 +217,8 @@ class TransactionServiceTest {
             when(accountRepository.updateBalance(eq(USER_ID), eq(NEW_ACCOUNT_ID), any(BigDecimal.class), anyLong()))
                     .thenReturn(1);
 
-            // act
             serviceUnderTest.markAsTransfer(USER_ID, List.of(1L, 2L));
 
-            // assert & verify -- both transactions marked despite account1's mid-batch retry;
-            // account2's single, non-conflicting update was never touched by account1's retry
             verify(transactionRepository).updateAll(eq(USER_ID), argThat(list -> list.size() == 2
                     && list.stream().allMatch(t -> t.getType() == TransactionType.TRANSFER_IN)));
             verify(accountRepository, times(2)).updateBalance(eq(USER_ID), eq(ACCOUNT_ID), any(BigDecimal.class), anyLong());
@@ -277,30 +228,19 @@ class TransactionServiceTest {
         }
     }
 
-    /**
-     * A PF-831 addition: {@code unmarkAsTransfer} is {@code markAsTransfer}'s inverse, converting
-     * TRANSFER_IN back to INCOME and TRANSFER_OUT back to EXPENSE, with the same ownership/account-
-     * existence checks. A PF-858 balance-correctness case: since TRANSFER_IN and INCOME share the
-     * same {@code getNetChange()} sign, undoing the old type's effect and applying the new type's
-     * effect nets back to the exact same starting balance -- verified by capturing and applying the
-     * real transform, not just asserting it was called.
-     */
     @Nested
     @DisplayName("unmarkAsTransfer (PF-831)")
     class UnmarkAsTransferTests {
         @Test
         @DisplayName("should convert TRANSFER_IN back to INCOME")
         void shouldUnmarkTransferInCorrectly() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             Transaction t = Transaction.builder().id(1L).type(TransactionType.TRANSFER_IN).amount(BigDecimal.TEN).account(account).build();
             when(transactionRepository.findAllById(eq(USER_ID), anyList())).thenReturn(List.of(t));
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
 
-            // act
             transactionService.unmarkAsTransfer(USER_ID, List.of(1L));
 
-            // assert & verify
             verify(transactionRepository).updateAll(eq(USER_ID), argThat(list -> list.get(0).getType() == TransactionType.INCOME));
             verify(accountBalanceUpdateService).applyWithRetry(eq(USER_ID), eq(account), any());
         }
@@ -312,8 +252,7 @@ class TransactionServiceTest {
                 + "and applying the real transform (rather than trusting applyWithRetry was called "
                 + "with some transform) proves it isn't null and computes this correctly")
         void shouldComputeCorrectBalanceWhenUnmarkingTransferIn() {
-            // arrange
-            Account account = createMockAccount(USER_ID); // balance = 1000.00
+            Account account = createMockAccount(USER_ID);
             Transaction t = Transaction.builder().id(1L).type(TransactionType.TRANSFER_IN).amount(BigDecimal.TEN).account(account).build();
             when(transactionRepository.findAllById(eq(USER_ID), anyList())).thenReturn(List.of(t));
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
@@ -321,10 +260,8 @@ class TransactionServiceTest {
             @SuppressWarnings("unchecked")
             ArgumentCaptor<UnaryOperator<Account>> transformCaptor = ArgumentCaptor.forClass(UnaryOperator.class);
 
-            // act
             transactionService.unmarkAsTransfer(USER_ID, List.of(1L));
 
-            // assert & verify
             verify(accountBalanceUpdateService).applyWithRetry(eq(USER_ID), eq(account), transformCaptor.capture());
             Account result = transformCaptor.getValue().apply(account);
             assertNotNull(result);
@@ -334,58 +271,41 @@ class TransactionServiceTest {
         @Test
         @DisplayName("should convert TRANSFER_OUT back to EXPENSE")
         void shouldUnmarkTransferOutCorrectly() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             Transaction t = Transaction.builder().id(1L).type(TransactionType.TRANSFER_OUT).amount(BigDecimal.ONE).account(account).build();
             when(transactionRepository.findAllById(eq(USER_ID), anyList())).thenReturn(List.of(t));
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
 
-            // act
             transactionService.unmarkAsTransfer(USER_ID, List.of(1L));
 
-            // assert & verify
             verify(transactionRepository).updateAll(eq(USER_ID), argThat(list -> list.get(0).getType() == TransactionType.EXPENSE));
         }
 
         @Test
         @DisplayName("should throw AccessDeniedException if user does not own transaction")
         void shouldThrowOnAccessDenied() {
-            // arrange
             Account otherAccount = createMockAccount(999L);
             Transaction t = Transaction.builder().id(1L).account(otherAccount).build();
             when(transactionRepository.findAllById(eq(USER_ID), anyList())).thenReturn(List.of(t));
 
-            // act & assert & verify
             assertThrows(AccessDeniedException.class, () -> transactionService.unmarkAsTransfer(USER_ID, List.of(1L)));
         }
     }
 
-    /**
-     * A PF-848 addition: {@code backfillTransferTypes} finds every TRANSFER_IN row sitting on a
-     * credit-card account -- a shape that shouldn't exist, since a credit card's own parsers never
-     * produce TRANSFER_IN (see e.g. {@code CapitalOneCsvParserTest}'s PF-829 cases) -- and corrects
-     * each one to INCOME in one batched call, returning the corrected count; a user with nothing to
-     * fix gets 0 back and {@code updateAll} is never invoked. The same PF-858 undo-then-apply
-     * balance-correctness proof as {@link UnmarkAsTransferTests} applies here too, since this is
-     * the same TRANSFER_IN-to-INCOME reclassification.
-     */
     @Nested
     @DisplayName("backfillTransferTypes (PF-848)")
     class BackfillTransferTypesTests {
         @Test
         @DisplayName("should correct every TRANSFER_IN row on a credit-card account to INCOME")
         void shouldCorrectMisTypedRows() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             Transaction misTyped1 = Transaction.builder().id(1L).type(TransactionType.TRANSFER_IN).amount(BigDecimal.TEN).account(account).build();
             Transaction misTyped2 = Transaction.builder().id(2L).type(TransactionType.TRANSFER_IN).amount(BigDecimal.ONE).account(account).build();
             when(transactionRepository.findTransferInOnCreditCardAccounts(USER_ID)).thenReturn(List.of(misTyped1, misTyped2));
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
 
-            // act
             int corrected = transactionService.backfillTransferTypes(USER_ID);
 
-            // assert & verify
             assertEquals(2, corrected);
             verify(transactionRepository).updateAll(eq(USER_ID), argThat(list ->
                     list.size() == 2 && list.stream().allMatch(t -> t.getType() == TransactionType.INCOME)));
@@ -397,8 +317,7 @@ class TransactionServiceTest {
                 + "INCOME share the same netChange sign, so undo-then-apply nets to the starting "
                 + "balance")
         void shouldComputeCorrectBalanceWhenCorrectingMisTypedRow() {
-            // arrange
-            Account account = createMockAccount(USER_ID); // balance = 1000.00
+            Account account = createMockAccount(USER_ID);
             Transaction misTyped = Transaction.builder().id(1L).type(TransactionType.TRANSFER_IN).amount(BigDecimal.TEN).account(account).build();
             when(transactionRepository.findTransferInOnCreditCardAccounts(USER_ID)).thenReturn(List.of(misTyped));
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
@@ -406,10 +325,8 @@ class TransactionServiceTest {
             @SuppressWarnings("unchecked")
             ArgumentCaptor<UnaryOperator<Account>> transformCaptor = ArgumentCaptor.forClass(UnaryOperator.class);
 
-            // act
             transactionService.backfillTransferTypes(USER_ID);
 
-            // assert & verify
             verify(accountBalanceUpdateService).applyWithRetry(eq(USER_ID), eq(account), transformCaptor.capture());
             Account result = transformCaptor.getValue().apply(account);
             assertNotNull(result);
@@ -419,33 +336,26 @@ class TransactionServiceTest {
         @Test
         @DisplayName("should not call updateAll when nothing needs correcting")
         void shouldNoOpWhenNothingToFix() {
-            // arrange
             when(transactionRepository.findTransferInOnCreditCardAccounts(USER_ID)).thenReturn(List.of());
 
-            // act
             int corrected = transactionService.backfillTransferTypes(USER_ID);
 
-            // assert & verify
             assertEquals(0, corrected);
             verify(transactionRepository, never()).updateAll(any(), any());
         }
     }
 
-    /** {@code getTransactions} maps a repository {@link Page} of domain transactions to a page of {@link TransactionDto}, accepting either a single {@link TransactionType} filter or a full {@code TransactionSpecification.TransactionFilter}. */
     @Nested
     @DisplayName("getTransactions")
     class GetTransactionsTests {
         @Test
         @DisplayName("should return paginated DTOs")
         void shouldReturnPage() {
-            // arrange
             Page<Transaction> page = new PageImpl<>(List.of(Transaction.builder().id(1L).build()));
             when(transactionRepository.findAll(any(), any(Pageable.class))).thenReturn(page);
 
-            // act
             Page<TransactionDto> result = transactionService.getTransactions(USER_ID, TransactionType.INCOME, PageRequest.of(0, 10));
 
-            // assert & verify
             assertEquals(1, result.getContent().size());
             assertEquals(1L, result.getContent().get(0).id());
         }
@@ -453,30 +363,19 @@ class TransactionServiceTest {
         @Test
         @DisplayName("should return paginated DTOs with full filter")
         void shouldReturnPageWithFullFilter() {
-            // arrange
             Page<Transaction> page = new PageImpl<>(List.of());
             when(transactionRepository.findAll(any(), any(Pageable.class))).thenReturn(page);
             TransactionSpecification.TransactionFilter filter = new TransactionSpecification.TransactionFilter(
                     10L, TransactionType.EXPENSE, "Desc", "Cat", "Vendor", BigDecimal.ONE, BigDecimal.TEN, LocalDate.now(), LocalDate.now(), null
             );
 
-            // act
             Page<TransactionDto> result = transactionService.getTransactions(USER_ID, filter, PageRequest.of(0, 10));
 
-            // assert & verify
             assertNotNull(result);
             verify(transactionRepository).findAll(any(), any(Pageable.class));
         }
     }
 
-    /**
-     * {@code deleteTransactions} short-circuits without any repository call for a null or empty id
-     * list; otherwise it reverses each deleted transaction's effect on its own account's balance
-     * (PF-858-verified via the captured real transform, e.g. undoing a $10.00 INCOME on a
-     * $1000.00-balance account nets to $990.00) and requires every transaction to both belong to
-     * the caller ({@link AccessDeniedException} if any doesn't) and have an account that still
-     * exists ({@link ResourceNotFoundException}, PF-818) before anything is deleted.
-     */
     @Nested
     @DisplayName("deleteTransactions")
     class DeleteTransactionsTests {
@@ -491,17 +390,14 @@ class TransactionServiceTest {
         @Test
         @DisplayName("should delete transactions and update balance if owned")
         void shouldDelete() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             Transaction t = Transaction.builder().id(1L).account(account).amount(BigDecimal.TEN).type(TransactionType.INCOME).build();
             when(transactionRepository.findAllById(eq(USER_ID), anyList())).thenReturn(List.of(t));
 
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
 
-            // act
             transactionService.deleteTransactions(USER_ID, List.of(1L));
 
-            // assert & verify
             verify(transactionRepository).deleteAll(eq(USER_ID), anyList());
             verify(accountBalanceUpdateService).applyWithRetry(eq(USER_ID), eq(account), any());
         }
@@ -512,8 +408,7 @@ class TransactionServiceTest {
                 + "isn't null and subtracts the right amount, not just that applyWithRetry was "
                 + "called with some transform")
         void shouldComputeCorrectBalanceWhenDeleting() {
-            // arrange
-            Account account = createMockAccount(USER_ID); // balance = 1000.00
+            Account account = createMockAccount(USER_ID);
             Transaction t = Transaction.builder().id(1L).account(account).amount(BigDecimal.TEN).type(TransactionType.INCOME).build();
             when(transactionRepository.findAllById(eq(USER_ID), anyList())).thenReturn(List.of(t));
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
@@ -521,10 +416,8 @@ class TransactionServiceTest {
             @SuppressWarnings("unchecked")
             ArgumentCaptor<UnaryOperator<Account>> transformCaptor = ArgumentCaptor.forClass(UnaryOperator.class);
 
-            // act
             transactionService.deleteTransactions(USER_ID, List.of(1L));
 
-            // assert & verify
             verify(accountBalanceUpdateService).applyWithRetry(eq(USER_ID), eq(account), transformCaptor.capture());
             Account result = transformCaptor.getValue().apply(account);
             assertNotNull(result);
@@ -534,14 +427,12 @@ class TransactionServiceTest {
         @Test
         @DisplayName("should throw AccessDeniedException if any transaction is not owned")
         void shouldThrowOnMismatchedOwner() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             Account other = createMockAccount(999L);
             Transaction t1 = Transaction.builder().id(1L).account(account).build();
             Transaction t2 = Transaction.builder().id(2L).account(other).build();
             when(transactionRepository.findAllById(eq(USER_ID), anyList())).thenReturn(List.of(t1, t2));
 
-            // act & assert & verify
             assertThrows(AccessDeniedException.class, () -> transactionService.deleteTransactions(USER_ID, List.of(1L, 2L)));
         }
 
@@ -549,34 +440,16 @@ class TransactionServiceTest {
         @DisplayName("should throw ResourceNotFoundException if the transaction's account no longer "
                 + "exists (PF-818)")
         void shouldThrowOnAccountNotFound() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             Transaction t = Transaction.builder().id(1L).account(account).amount(BigDecimal.TEN).type(TransactionType.INCOME).build();
             when(transactionRepository.findAllById(eq(USER_ID), anyList())).thenReturn(List.of(t));
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.empty());
 
-            // act & assert & verify
             assertThrows(ResourceNotFoundException.class, () -> transactionService.deleteTransactions(USER_ID, List.of(1L)));
             verify(transactionRepository, never()).deleteAll(any(), any());
         }
     }
 
-    /**
-     * {@code createTransaction} requires the account to exist, and the given category (if any) to
-     * exist (PF-818); applies the new transaction's effect to the account balance (PF-858-verified
-     * via the captured real transform) and propagates, without inserting the transaction, if that
-     * balance update ultimately conflicts (PF-854 -- the retry mechanics themselves live in {@code
-     * AccountBalanceUpdateServiceTest}, this only confirms the dependency). An explicitly provided
-     * {@code merchantId} is always honored over auto-deriving one from the description (a fixed
-     * PF-395 bug that had made the frontend's merchant picker a no-op), and assigning one with a
-     * non-blank description also auto-records a description-to-merchant link (PF-845) -- skipped
-     * entirely when no merchant is assigned. When no category is given, it's guessed via {@code
-     * TransactionCategorizer}; a guessed id of {@code null} *or exactly {@code 0}* (PF-856: the
-     * categorizer's own documented contract names both as "no match" even though only {@code -1}
-     * is ever actually produced today) leaves the transaction uncategorized rather than erroring,
-     * and a real guessed id is matched against the user's categories by id, not just defaulted to
-     * the first one in the list.
-     */
     @Nested
     @DisplayName("createTransaction")
     class CreateTransactionTests {
@@ -584,7 +457,6 @@ class TransactionServiceTest {
         @Test
         @DisplayName("PF-936: should reject the filter-only TRANSFER type, storing nothing")
         void shouldRejectPlainTransferType() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
             TransactionCreateRequest request = TransactionCreateRequest.builder()
@@ -595,11 +467,9 @@ class TransactionServiceTest {
                     .description("Test Description")
                     .build();
 
-            // act
             IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                     () -> transactionService.createTransaction(USER_ID, request));
 
-            // assert & verify
             assertTrue(ex.getMessage().contains("TRANSFER_IN") && ex.getMessage().contains("TRANSFER_OUT"));
             verify(transactionRepository, never()).insert(any(Transaction.class));
             verify(accountBalanceUpdateService, never()).applyWithRetry(any(), any(), any());
@@ -608,7 +478,6 @@ class TransactionServiceTest {
         @Test
         @DisplayName("PF-936: should still accept the stored transfer legs")
         void shouldAcceptTransferLegs() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
             when(transactionRepository.insert(any(Transaction.class))).thenReturn(1);
@@ -620,16 +489,13 @@ class TransactionServiceTest {
                     .description("Test Description")
                     .build();
 
-            // act
             int result = transactionService.createTransaction(USER_ID, request);
 
-            // assert & verify
             assertEquals(1, result);
         }
         @Test
         @DisplayName("should create and apply transaction to account balance")
         void shouldCreate() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
 
@@ -646,10 +512,8 @@ class TransactionServiceTest {
             when(categoryRepository.findById(5L)).thenReturn(Optional.of(subCategory));
             when(transactionRepository.insert(any(Transaction.class))).thenReturn(1);
 
-            // act
             int result = transactionService.createTransaction(USER_ID, request);
 
-            // assert & verify
             assertEquals(1, result);
             verify(accountBalanceUpdateService).applyWithRetry(eq(USER_ID), eq(account), any());
             verify(transactionRepository).insert(any(Transaction.class));
@@ -661,8 +525,7 @@ class TransactionServiceTest {
                 + "adds the right amount, not just that applyWithRetry was called with some "
                 + "transform")
         void shouldComputeCorrectBalanceWhenCreating() {
-            // arrange
-            Account account = createMockAccount(USER_ID); // balance = 1000.00
+            Account account = createMockAccount(USER_ID);
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
 
             TransactionCreateRequest request = TransactionCreateRequest.builder()
@@ -672,10 +535,8 @@ class TransactionServiceTest {
             @SuppressWarnings("unchecked")
             ArgumentCaptor<UnaryOperator<Account>> transformCaptor = ArgumentCaptor.forClass(UnaryOperator.class);
 
-            // act
             transactionService.createTransaction(USER_ID, request);
 
-            // assert & verify
             verify(accountBalanceUpdateService).applyWithRetry(eq(USER_ID), eq(account), transformCaptor.capture());
             Account result = transformCaptor.getValue().apply(account);
             assertNotNull(result);
@@ -690,7 +551,6 @@ class TransactionServiceTest {
                 + "confirms createTransaction doesn't insert the transaction when the balance "
                 + "update it depends on ultimately fails")
         void shouldPropagateOptimisticLockingFailure() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
             doThrow(new OptimisticLockingFailureException("conflict"))
@@ -703,7 +563,6 @@ class TransactionServiceTest {
                     .description("Test")
                     .build();
 
-            // act & assert & verify
             assertThrows(OptimisticLockingFailureException.class, () -> transactionService.createTransaction(USER_ID, request));
             verify(transactionRepository, never()).insert(any(Transaction.class));
         }
@@ -711,11 +570,9 @@ class TransactionServiceTest {
         @Test
         @DisplayName("should throw ResourceNotFoundException if account not found")
         void shouldThrowOnAccountNotFound() {
-            // arrange
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.empty());
             TransactionCreateRequest request = TransactionCreateRequest.builder().accountId(ACCOUNT_ID).build();
 
-            // act & assert & verify
             assertThrows(ResourceNotFoundException.class, () -> transactionService.createTransaction(USER_ID, request));
         }
 
@@ -723,7 +580,6 @@ class TransactionServiceTest {
         @DisplayName("should throw ResourceNotFoundException if the requested category doesn't "
                 + "exist (PF-818)")
         void shouldThrowOnCategoryNotFound() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
             when(categoryRepository.findById(5L)).thenReturn(Optional.empty());
@@ -731,7 +587,6 @@ class TransactionServiceTest {
             TransactionCreateRequest request = TransactionCreateRequest.builder()
                     .accountId(ACCOUNT_ID).amount(BigDecimal.TEN).type(TYPE_INCOME).categoryId(5L).build();
 
-            // act & assert & verify
             assertThrows(ResourceNotFoundException.class, () -> transactionService.createTransaction(USER_ID, request));
             verify(transactionRepository, never()).insert(any(Transaction.class));
         }
@@ -739,7 +594,6 @@ class TransactionServiceTest {
         @Test
         @DisplayName("should guess category if none provided")
         void shouldGuessCategory() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
             when(categoryRuleRepository.findByUserId(USER_ID)).thenReturn(List.of());
@@ -751,10 +605,8 @@ class TransactionServiceTest {
             TransactionCreateRequest request = TransactionCreateRequest.builder()
                     .accountId(ACCOUNT_ID).type(TYPE_INCOME).description("Guess Me").build();
 
-            // act
             transactionService.createTransaction(USER_ID, request);
 
-            // assert & verify
             verify(transactionRepository).insert((Transaction) argThat(t -> ((Transaction) t).getCategory().getId().equals(10L)));
         }
 
@@ -764,7 +616,6 @@ class TransactionServiceTest {
                 + "picker already resolves a real Merchant before submitting, so silently "
                 + "overriding it made every merchant selection in the create form a no-op")
         void shouldUseExplicitMerchantIdWhenProvided() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
             when(transactionRepository.insert(any(Transaction.class))).thenReturn(1);
@@ -778,10 +629,8 @@ class TransactionServiceTest {
                     .merchantId(9999L)
                     .build();
 
-            // act
             transactionService.createTransaction(USER_ID, request);
 
-            // assert & verify
             verify(transactionRepository).insert((Transaction) argThat(t -> ((Transaction) t).getMerchant().getId().equals(9999L)));
         }
 
@@ -789,7 +638,6 @@ class TransactionServiceTest {
         @DisplayName("PF-845: should auto-capture a description->merchant link when an explicit "
                 + "merchantId and a non-blank description are both present")
         void shouldRecordDescriptionLinkWhenMerchantAssigned() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
             when(transactionRepository.insert(any(Transaction.class))).thenReturn(1);
@@ -803,17 +651,14 @@ class TransactionServiceTest {
                     .merchantId(9999L)
                     .build();
 
-            // act
             transactionService.createTransaction(USER_ID, request);
 
-            // assert & verify
             verify(merchantService).recordDescriptionLink(USER_ID, 9999L, DESCRIPTION_COSTCO);
         }
 
         @Test
         @DisplayName("PF-845: should never call recordDescriptionLink when no merchant is assigned")
         void shouldNotRecordDescriptionLinkWhenNoMerchant() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
             when(transactionRepository.insert(any(Transaction.class))).thenReturn(1);
@@ -826,10 +671,8 @@ class TransactionServiceTest {
                     .description("No merchant assigned")
                     .build();
 
-            // act
             transactionService.createTransaction(USER_ID, request);
 
-            // assert & verify
             verify(transactionRepository).insert((Transaction) argThat(t -> ((Transaction) t).getMerchant() == null));
             verify(merchantService, never()).recordDescriptionLink(anyLong(), anyLong(), anyString());
         }
@@ -837,7 +680,6 @@ class TransactionServiceTest {
         @Test
         @DisplayName("should leave the transaction uncategorized when a merchant is set but no rule matches")
         void shouldStayUncategorizedWhenMerchantSetAndNoRuleMatches() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
             when(categoryRuleRepository.findByUserId(USER_ID)).thenReturn(List.of());
@@ -848,10 +690,8 @@ class TransactionServiceTest {
             TransactionCreateRequest request = TransactionCreateRequest.builder()
                     .accountId(ACCOUNT_ID).type(TYPE_INCOME).description("Has Merchant").merchantId(5L).build();
 
-            // act
             transactionService.createTransaction(USER_ID, request);
 
-            // assert & verify
             verify(transactionRepository).insert((Transaction) argThat(t ->
                     ((Transaction) t).getCategory() == null && ((Transaction) t).getMerchant() != null));
         }
@@ -859,7 +699,6 @@ class TransactionServiceTest {
         @Test
         @DisplayName("should handle category guessing when ID is null or zero")
         void shouldHandleGuessedCategoryNullOrZero() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
             when(categoryRuleRepository.findByUserId(USER_ID)).thenReturn(List.of());
@@ -871,10 +710,8 @@ class TransactionServiceTest {
             TransactionCreateRequest request = TransactionCreateRequest.builder()
                     .accountId(ACCOUNT_ID).type(TYPE_INCOME).description("No Category").build();
 
-            // act
             transactionService.createTransaction(USER_ID, request);
 
-            // assert & verify
             verify(transactionRepository).insert((Transaction) argThat(t -> ((Transaction) t).getCategory() == null));
         }
 
@@ -888,7 +725,6 @@ class TransactionServiceTest {
                 + "to prove the boundary) category whose id is literally 0 -- a >= 0 mutant would "
                 + "wrongly enter the branch and find it, a correct > 0 check never does")
         void shouldTreatGuessedCategoryZeroSameAsNoMatch() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
             when(categoryRuleRepository.findByUserId(USER_ID)).thenReturn(List.of());
@@ -900,10 +736,8 @@ class TransactionServiceTest {
             TransactionCreateRequest request = TransactionCreateRequest.builder()
                     .accountId(ACCOUNT_ID).type(TYPE_INCOME).description("Zero Category").build();
 
-            // act
             transactionService.createTransaction(USER_ID, request);
 
-            // assert & verify
             verify(transactionRepository).insert((Transaction) argThat(t -> ((Transaction) t).getCategory() == null));
         }
 
@@ -913,7 +747,6 @@ class TransactionServiceTest {
                 + "than one entry, and the guessed id is the SECOND one's, so a mutant that always "
                 + "picks the first would fail this")
         void shouldSelectGuessedCategoryByIdAmongMultiple() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
             when(categoryRuleRepository.findByUserId(USER_ID)).thenReturn(List.of());
@@ -926,15 +759,12 @@ class TransactionServiceTest {
             TransactionCreateRequest request = TransactionCreateRequest.builder()
                     .accountId(ACCOUNT_ID).type(TYPE_INCOME).description("Guess Second").build();
 
-            // act
             transactionService.createTransaction(USER_ID, request);
 
-            // assert & verify
             verify(transactionRepository).insert((Transaction) argThat(t -> ((Transaction) t).getCategory().getId().equals(20L)));
         }
     }
 
-    /** A PF-818 addition: {@code updateTransactionsBulk} returns 0 without any repository call for a null or empty request list, and otherwise genuinely sums each individual update's own affected-row result -- verified with two independently-updated transactions, since a total of 2 is only reachable by real aggregation, not by e.g. returning the last result or the element count. */
     @Nested
     @DisplayName("updateTransactionsBulk (PF-818)")
     class UpdateTransactionsBulkTests {
@@ -952,7 +782,6 @@ class TransactionServiceTest {
                 + "reachable by genuinely aggregating, not e.g. returning the last result or the "
                 + "element count")
         void shouldAggregateMultipleRequests() {
-            // arrange -- two independent transactions on the same account, each updated successfully
             Account account = createMockAccount(USER_ID);
             Long secondTransactionId = TRANSACTION_ID + 1;
             Transaction first = Transaction.builder().id(TRANSACTION_ID).account(account).amount(BigDecimal.ONE).type(TransactionType.EXPENSE).build();
@@ -964,32 +793,13 @@ class TransactionServiceTest {
             TransactionUpdateRequest req1 = TransactionUpdateRequest.builder().id(TRANSACTION_ID).accountId(ACCOUNT_ID).amount(BigDecimal.TEN).type(TYPE_INCOME).build();
             TransactionUpdateRequest req2 = TransactionUpdateRequest.builder().id(secondTransactionId).accountId(ACCOUNT_ID).amount(BigDecimal.TEN).type(TYPE_INCOME).build();
 
-            // act
             Integer result = transactionService.updateTransactionsBulk(USER_ID, List.of(req1, req2));
 
-            // assert & verify
             assertEquals(2, result);
             verify(transactionRepository, times(2)).update(eq(USER_ID), any(Transaction.class));
         }
     }
 
-    /**
-     * {@code updateTransaction} requires the transaction itself (PF-818) and, when the account is
-     * being changed, the target account (PF-194) to exist, and the target account to be owned by
-     * the caller -- each throwing {@link ResourceNotFoundException} or {@link
-     * AccessDeniedException} as appropriate before any write. When the account doesn't change, one
-     * {@code applyWithRetry} call undoes the old values' effect and applies the new ones' on that
-     * same account (PF-858-verified: undoing a $1.00 EXPENSE then applying a $10.00 INCOME nets
-     * $1000.00 to $1011.00, not just confirmed as "some transform" -- distinct from the
-     * cross-account case below). When the account *does* change (PF-194), two separate {@code
-     * applyWithRetry} calls run in old-account-then-new-account order, each captured and verified
-     * independently: the old account loses the transaction's effect (undoing a $10.00 EXPENSE
-     * raises it from $1000.00 to $1010.00) and the new account gains it (applying that same
-     * EXPENSE lowers it from $500.00 to $490.00). An explicit {@code merchantId} is always honored
-     * over auto-deriving one (PF-395, confirmed live via the bulk-edit dialog's Reassign Merchant
-     * field previously being a no-op) and also records a description link, same as {@link
-     * CreateTransactionTests}.
-     */
     @Nested
     @DisplayName("updateTransaction")
     class UpdateTransactionTests {
@@ -997,7 +807,6 @@ class TransactionServiceTest {
         @Test
         @DisplayName("PF-936: should reject changing a transaction to the filter-only TRANSFER type, storing nothing")
         void shouldRejectPlainTransferType() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             Transaction original = Transaction.builder().id(TRANSACTION_ID).account(account).amount(BigDecimal.ONE).type(TransactionType.EXPENSE).build();
             when(transactionRepository.findById(TRANSACTION_ID, USER_ID)).thenReturn(Optional.of(original));
@@ -1009,18 +818,15 @@ class TransactionServiceTest {
                     .description("Updated Description")
                     .build();
 
-            // act
             IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                     () -> transactionService.updateTransaction(USER_ID, request));
 
-            // assert & verify
             assertTrue(ex.getMessage().contains("TRANSFER_IN") && ex.getMessage().contains("TRANSFER_OUT"));
             verify(transactionRepository, never()).update(any(), any(Transaction.class));
         }
         @Test
         @DisplayName("should update transaction and update account balance")
         void shouldUpdate() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             Transaction original = Transaction.builder().id(TRANSACTION_ID).account(account).amount(BigDecimal.ONE).type(TransactionType.EXPENSE).build();
             when(transactionRepository.findById(TRANSACTION_ID, USER_ID)).thenReturn(Optional.of(original));
@@ -1035,10 +841,8 @@ class TransactionServiceTest {
 
             when(transactionRepository.update(eq(USER_ID), any(Transaction.class))).thenReturn(1);
 
-            // act
             int result = transactionService.updateTransaction(USER_ID, request);
 
-            // assert & verify
             assertEquals(1, result);
             verify(accountBalanceUpdateService).applyWithRetry(eq(USER_ID), eq(account), any());
             verify(transactionRepository).update(eq(USER_ID), (Transaction) argThat(t -> ((Transaction) t).getAmount().equals(BigDecimal.TEN)));
@@ -1052,8 +856,7 @@ class TransactionServiceTest {
                 + "some transform. Distinct from PF-854's own shouldUpdateAccountWhenChanged test, "
                 + "which covers the CROSS-account branch, not this same-account one")
         void shouldComputeCorrectBalanceWhenUpdatingSameAccount() {
-            // arrange
-            Account account = createMockAccount(USER_ID); // balance = 1000.00
+            Account account = createMockAccount(USER_ID);
             Transaction original = Transaction.builder().id(TRANSACTION_ID).account(account).amount(BigDecimal.ONE).type(TransactionType.EXPENSE).build();
             when(transactionRepository.findById(TRANSACTION_ID, USER_ID)).thenReturn(Optional.of(original));
 
@@ -1064,10 +867,8 @@ class TransactionServiceTest {
             @SuppressWarnings("unchecked")
             ArgumentCaptor<UnaryOperator<Account>> transformCaptor = ArgumentCaptor.forClass(UnaryOperator.class);
 
-            // act
             transactionService.updateTransaction(USER_ID, request);
 
-            // assert & verify
             verify(accountBalanceUpdateService).applyWithRetry(eq(USER_ID), eq(account), transformCaptor.capture());
             Account result = transformCaptor.getValue().apply(account);
             assertNotNull(result);
@@ -1077,8 +878,7 @@ class TransactionServiceTest {
         @Test
         @DisplayName("should move a transaction to a different account and update both balances (PF-194)")
         void shouldUpdateAccountWhenChanged() {
-            // arrange -- a $10 EXPENSE moving from the old account to a new one
-            Account oldAccount = createMockAccount(USER_ID); // id=ACCOUNT_ID, balance=1000.00
+            Account oldAccount = createMockAccount(USER_ID);
             Transaction original = Transaction.builder().id(TRANSACTION_ID).account(oldAccount).amount(BigDecimal.TEN).type(TransactionType.EXPENSE).build();
             when(transactionRepository.findById(TRANSACTION_ID, USER_ID)).thenReturn(Optional.of(original));
 
@@ -1095,23 +895,16 @@ class TransactionServiceTest {
 
             when(transactionRepository.update(eq(USER_ID), any(Transaction.class))).thenReturn(1);
 
-            // act
             int result = transactionService.updateTransaction(USER_ID, request);
 
-            // assert & verify
             assertEquals(1, result);
 
-            // PF-854: the balance is no longer a direct updateBalance() argument -- capture the two
-            // applyWithRetry() transforms (invoked in old-account-then-new-account order, per
-            // updateTransaction's own source) and apply each against its real starting account.
             @SuppressWarnings("unchecked")
             ArgumentCaptor<UnaryOperator<Account>> transformCaptor = ArgumentCaptor.forClass(UnaryOperator.class);
             verify(accountBalanceUpdateService, times(2)).applyWithRetry(eq(USER_ID), any(Account.class), transformCaptor.capture());
             List<UnaryOperator<Account>> transforms = transformCaptor.getAllValues();
 
-            // old account loses the transaction's effect: undoing a $10 EXPENSE raises its balance (1000 -> 1010)
             assertEquals(new BigDecimal("1010.00"), transforms.get(0).apply(oldAccount).getCurrentBalance());
-            // new account gains the transaction's effect: applying a $10 EXPENSE lowers its balance (500 -> 490)
             assertEquals(new BigDecimal("490.00"), transforms.get(1).apply(newAccount).getCurrentBalance());
             verify(transactionRepository).update(eq(USER_ID), (Transaction) argThat(t -> ((Transaction) t).getAccount().getId().equals(NEW_ACCOUNT_ID)));
         }
@@ -1119,7 +912,6 @@ class TransactionServiceTest {
         @Test
         @DisplayName("should throw ResourceNotFoundException if the target account doesn't exist (PF-194)")
         void shouldThrowOnTargetAccountNotFound() {
-            // arrange
             Account oldAccount = createMockAccount(USER_ID);
             Transaction original = Transaction.builder().id(TRANSACTION_ID).account(oldAccount).amount(BigDecimal.TEN).type(TransactionType.EXPENSE).build();
             when(transactionRepository.findById(TRANSACTION_ID, USER_ID)).thenReturn(Optional.of(original));
@@ -1133,7 +925,6 @@ class TransactionServiceTest {
                     .description("Moved transaction")
                     .build();
 
-            // act & assert & verify
             assertThrows(ResourceNotFoundException.class, () -> transactionService.updateTransaction(USER_ID, request));
             verify(transactionRepository, never()).update(anyLong(), any(Transaction.class));
         }
@@ -1145,7 +936,6 @@ class TransactionServiceTest {
                 + "merchant had zero effect, since this path always silently re-derived one from "
                 + "the (unchanged) description instead of honoring the request's own merchantId")
         void shouldUseExplicitMerchantIdWhenProvided() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             Transaction original = Transaction.builder().id(TRANSACTION_ID).account(account).amount(BigDecimal.ONE).type(TransactionType.EXPENSE).build();
             when(transactionRepository.findById(TRANSACTION_ID, USER_ID)).thenReturn(Optional.of(original));
@@ -1160,10 +950,8 @@ class TransactionServiceTest {
                     .merchantId(9999L)
                     .build();
 
-            // act
             transactionService.updateTransaction(USER_ID, request);
 
-            // assert & verify
             verify(transactionRepository).update(eq(USER_ID), (Transaction) argThat(t -> ((Transaction) t).getMerchant().getId().equals(9999L)));
             verify(merchantService).recordDescriptionLink(USER_ID, 9999L, DESCRIPTION_COSTCO);
         }
@@ -1173,13 +961,11 @@ class TransactionServiceTest {
                 + "exist (PF-818) -- distinct from the already-covered target-account-not-found "
                 + "case above: this is the earlier lookup, for the transaction being updated")
         void shouldThrowOnTransactionNotFound() {
-            // arrange
             when(transactionRepository.findById(TRANSACTION_ID, USER_ID)).thenReturn(Optional.empty());
 
             TransactionUpdateRequest request = TransactionUpdateRequest.builder()
                     .id(TRANSACTION_ID).accountId(ACCOUNT_ID).amount(BigDecimal.TEN).type(TYPE_INCOME).build();
 
-            // act & assert & verify
             assertThrows(ResourceNotFoundException.class, () -> transactionService.updateTransaction(USER_ID, request));
             verify(accountBalanceUpdateService, never()).applyWithRetry(any(), any(), any());
         }
@@ -1187,7 +973,6 @@ class TransactionServiceTest {
         @Test
         @DisplayName("should throw AccessDeniedException if the target account belongs to a different user (PF-194)")
         void shouldThrowOnTargetAccountNotOwned() {
-            // arrange
             Account oldAccount = createMockAccount(USER_ID);
             Transaction original = Transaction.builder().id(TRANSACTION_ID).account(oldAccount).amount(BigDecimal.TEN).type(TransactionType.EXPENSE).build();
             when(transactionRepository.findById(TRANSACTION_ID, USER_ID)).thenReturn(Optional.of(original));
@@ -1203,35 +988,23 @@ class TransactionServiceTest {
                     .description("Moved transaction")
                     .build();
 
-            // act & assert & verify
             assertThrows(AccessDeniedException.class, () -> transactionService.updateTransaction(USER_ID, request));
             verify(transactionRepository, never()).update(anyLong(), any(Transaction.class));
         }
     }
 
-    /**
-     * The single-transaction {@code deleteTransaction} reverses that one transaction's effect on
-     * its account's balance (PF-858-verified via the captured real transform, same $1000.00-to-
-     * $990.00 shape as {@link DeleteTransactionsTests}'s bulk equivalent) and requires the
-     * transaction itself to exist first (PF-818) -- this method's only lookup guards the
-     * transaction, not a separate account lookup, unlike the framing in the ticket this suite
-     * traces back to.
-     */
     @Nested
     @DisplayName("deleteTransaction")
     class DeleteTransactionTests {
         @Test
         @DisplayName("should delete and reverse transaction from account balance")
         void shouldDelete() {
-            // arrange
             Account account = createMockAccount(USER_ID);
             Transaction t = Transaction.builder().id(TRANSACTION_ID).account(account).amount(BigDecimal.TEN).type(TransactionType.INCOME).build();
             when(transactionRepository.findById(TRANSACTION_ID, USER_ID)).thenReturn(Optional.of(t));
 
-            // act
             transactionService.deleteTransaction(USER_ID, TRANSACTION_ID);
 
-            // assert & verify
             verify(accountBalanceUpdateService).applyWithRetry(eq(USER_ID), eq(account), any());
             verify(transactionRepository).deleteById(TRANSACTION_ID, USER_ID);
         }
@@ -1242,18 +1015,15 @@ class TransactionServiceTest {
                 + "isn't null and subtracts the right amount, not just that applyWithRetry was "
                 + "called with some transform")
         void shouldComputeCorrectBalanceWhenDeleting() {
-            // arrange
-            Account account = createMockAccount(USER_ID); // balance = 1000.00
+            Account account = createMockAccount(USER_ID);
             Transaction t = Transaction.builder().id(TRANSACTION_ID).account(account).amount(BigDecimal.TEN).type(TransactionType.INCOME).build();
             when(transactionRepository.findById(TRANSACTION_ID, USER_ID)).thenReturn(Optional.of(t));
 
             @SuppressWarnings("unchecked")
             ArgumentCaptor<UnaryOperator<Account>> transformCaptor = ArgumentCaptor.forClass(UnaryOperator.class);
 
-            // act
             transactionService.deleteTransaction(USER_ID, TRANSACTION_ID);
 
-            // assert & verify
             verify(accountBalanceUpdateService).applyWithRetry(eq(USER_ID), eq(account), transformCaptor.capture());
             Account result = transformCaptor.getValue().apply(account);
             assertNotNull(result);
@@ -1265,23 +1035,13 @@ class TransactionServiceTest {
                 + "(PF-818) -- this method's only orElseThrow guards the transaction lookup, not "
                 + "an account lookup, unlike this ticket's original account-not-found framing")
         void shouldThrowOnTransactionNotFound() {
-            // arrange
             when(transactionRepository.findById(TRANSACTION_ID, USER_ID)).thenReturn(Optional.empty());
 
-            // act & assert & verify
             assertThrows(ResourceNotFoundException.class, () -> transactionService.deleteTransaction(USER_ID, TRANSACTION_ID));
             verify(accountBalanceUpdateService, never()).applyWithRetry(any(), any(), any());
         }
     }
 
-    /**
-     * {@code getCountByCategory}, {@code getCategoriesWithTransactions}, and {@code
-     * getMerchantsWithTransactions} each map repository rows to their DTO shape; a PF-856 fix to
-     * these tests themselves asserts the real mapped content (ids, names, the actual {@code
-     * CategoryTransactionsDto} value), not merely that the repository method was invoked -- a prior
-     * version of this suite would have let a mutant that discarded the real result and returned an
-     * empty list pass undetected.
-     */
     @Nested
     @DisplayName("Lookup Methods")
     class LookupTests {

@@ -23,13 +23,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** JDBC-backed persistence for {@link RecurringTransaction} templates. */
 @Repository
 @RequiredArgsConstructor
 public class RecurringTransactionRepository implements JdbcRepository<RecurringTransaction, Long> {
 
     private static final String MERCHANT_ID = "merchantId";
-    /** how far back real charges are matched to tracked items; the same window detection uses. */
     private static final int CHARGE_LOOKBACK_YEARS = 3;
 
     private final JdbcClient jdbcClient;
@@ -42,10 +40,6 @@ public class RecurringTransactionRepository implements JdbcRepository<RecurringT
                 .list();
     }
 
-    /**
-     * @param userId the owning user's id
-     * @return every recurring transaction template the user has, active and inactive alike
-     */
     public List<RecurringTransaction> findAllByUserId(Long userId) {
         return jdbcClient.sql(RecurringTransactionQueries.FIND_ALL_BY_USER_ID)
                 .param(SqlParams.USER_ID, userId)
@@ -61,11 +55,6 @@ public class RecurringTransactionRepository implements JdbcRepository<RecurringT
                 .optional();
     }
 
-    /**
-     * @param request the template to create
-     * @param userId  the owning user's id
-     * @return the generated template id
-     */
     public int insert(RecurringTransactionCreateRequest request, Long userId) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
 
@@ -83,11 +72,6 @@ public class RecurringTransactionRepository implements JdbcRepository<RecurringT
         return keyHolder.getKey().intValue();
     }
 
-    /**
-     * @param request the template's new field values
-     * @param userId  the requesting user's id
-     * @return the number of rows updated (0 or 1)
-     */
     public int update(RecurringTransactionUpdateRequest request, Long userId) {
         return jdbcClient.sql(RecurringTransactionQueries.UPDATE)
                 .param("accountId", request.accountId())
@@ -106,15 +90,6 @@ public class RecurringTransactionRepository implements JdbcRepository<RecurringT
         throw new UnsupportedOperationException("Use delete(Long id, Long userId)");
     }
 
-    /**
-     * Soft-deletes a template, scoped to its owner. The real delete entry point --
-     * {@link #deleteById(Long)} above always throws, matching this codebase's established pattern
-     * for entities where ownership scoping can't be skipped.
-     *
-     * @param id     the template id
-     * @param userId the requesting user's id
-     * @return the number of rows updated (0 or 1)
-     */
     public int delete(Long id, Long userId) {
         return jdbcClient.sql(RecurringTransactionQueries.DELETE)
                 .param("id", id)
@@ -122,10 +97,6 @@ public class RecurringTransactionRepository implements JdbcRepository<RecurringT
                 .update();
     }
 
-    /**
-     * @param accountId the account to check
-     * @return the number of non-deleted recurring templates (across all users) on this account
-     */
     public long countByAccountId(Long accountId) {
         return jdbcClient.sql(RecurringTransactionQueries.COUNT_BY_ACCOUNT_ID)
                 .param("accountId", accountId)
@@ -133,15 +104,6 @@ public class RecurringTransactionRepository implements JdbcRepository<RecurringT
                 .single();
     }
 
-    /**
-     * Matches each of the user's tracked items to its real charges (PF-884): the user's non-deleted
-     * expense transactions assigned to the item's merchant, or whose folded description equals one
-     * linked to that merchant. At most the 60 newest per item, newest first. An item with no
-     * matches has no entry.
-     *
-     * @param userId the owning user's id
-     * @return recent matched charges keyed by tracked item id
-     */
     public Map<Long, List<RecurringCharge>> findRecentChargesByRecurringId(Long userId) {
         Map<Long, List<RecurringCharge>> byItem = new LinkedHashMap<>();
         jdbcClient.sql(RecurringTransactionQueries.FIND_RECENT_CHARGES_BY_RECURRING_ID)
@@ -158,14 +120,6 @@ public class RecurringTransactionRepository implements JdbcRepository<RecurringT
         return byItem;
     }
 
-    /**
-     * How many of the user's tracked items (not deleted) still use a merchant; any makes the merchant
-     * undeletable.
-     *
-     * @param merchantId the merchant id
-     * @param userId     the owning user's id
-     * @return the number of undeleted items that use the merchant
-     */
     public long countActiveByMerchantId(Long merchantId, Long userId) {
         return jdbcClient.sql(RecurringTransactionQueries.COUNT_ACTIVE_BY_MERCHANT_ID)
                 .param(MERCHANT_ID, merchantId)
@@ -174,14 +128,6 @@ public class RecurringTransactionRepository implements JdbcRepository<RecurringT
                 .single();
     }
 
-    /**
-     * Permanently removes the user's already-deleted tracked items that reference a merchant, so their
-     * NOT NULL merchant reference no longer blocks deleting the merchant.
-     *
-     * @param merchantId the merchant id
-     * @param userId     the owning user's id
-     * @return the number of rows removed
-     */
     public int purgeDeletedByMerchantId(Long merchantId, Long userId) {
         return jdbcClient.sql(RecurringTransactionQueries.PURGE_DELETED_BY_MERCHANT_ID)
                 .param(MERCHANT_ID, merchantId)

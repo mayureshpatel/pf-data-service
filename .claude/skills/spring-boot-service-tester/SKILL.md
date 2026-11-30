@@ -18,7 +18,7 @@ This skill guides the generation of unit tests for service layer classes.
     -   Use `@InjectMocks` for the target service.
     -   Create exhaustive tests for every public method using `@Nested` classes.
     -   Test happy paths, error paths (Exceptions), and edge cases (nulls, empty lists).
-    -   Explicitly label sections with `// arrange`, `// act`, and `// assert & verify`.
+    -   Follow the AAA pattern, separating the arrange, act and assert sections with a single blank line. Do not write comments of any kind (no `// arrange` labels, no Javadoc); Checkstyle fails the build on them.
 5.  **Validate**: Run the tests and check JaCoCo coverage.
 
 ## Key Requirements

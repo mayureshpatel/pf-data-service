@@ -48,7 +48,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Verifies {@code MerchantController}'s post-PF-845 CRUD and description-link endpoints, one {@code @Nested} class per endpoint below, including the real {@code @PreAuthorize} + {@code SecurityService#isMerchantOwner} enforcement path (not a service-level exception standing in for it) for every write. */
 @DisplayName("MerchantController Unit Tests")
 @WithCustomMockUser()
 class MerchantControllerTest extends BaseControllerTest {
@@ -65,7 +64,6 @@ class MerchantControllerTest extends BaseControllerTest {
                 List.of(new DescriptionLinkChangeDto("starbucks #1", 55L)), List.of(9L, 10L));
     }
 
-    /** {@code GET /api/v1/merchants} returns a {@link Page} of the caller's merchants, and -- a PF-320 case -- passes an optional {@code search} query param straight through to the service. */
     @Nested
     @DisplayName("getMerchants")
     class GetMerchantsTests {
@@ -73,13 +71,11 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("GET should return a page of the authenticated user's merchants")
         void getMerchants_shouldReturnPage() throws Exception {
-            // arrange
             MerchantDto dto = MerchantDto.builder().id(MERCHANT_ID).userId(USER_ID).name("Starbucks").linkCount(3)
                     .ruleCount(2).transactionCount(17).similarNames(List.of("Starbucks Reserve")).build();
             Page<MerchantDto> page = new PageImpl<>(List.of(dto), PageRequest.of(0, 20), 1);
             when(merchantService.getAllMerchants(eq(USER_ID), eq(null), eq(null), any(Pageable.class))).thenReturn(page);
 
-            // act & assert & verify
             mockMvc.perform(get(BASE_URL))
                     .andExpect(status().isOk())
                     .andExpect(content().contentType(MediaType.APPLICATION_JSON))
@@ -97,11 +93,9 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("PF-320: GET should pass a search query param through to the service")
         void getMerchants_shouldPassThroughSearch() throws Exception {
-            // arrange
             Page<MerchantDto> page = new PageImpl<>(List.of(), PageRequest.of(0, 20), 0);
             when(merchantService.getAllMerchants(eq(USER_ID), anyString(), eq(null), any(Pageable.class))).thenReturn(page);
 
-            // act & assert & verify
             mockMvc.perform(get(BASE_URL).param("search", "starbucks"))
                     .andExpect(status().isOk());
 
@@ -111,12 +105,10 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("PF-986: GET should pass a filter query param through to the service as its enum")
         void getMerchants_shouldPassThroughFilter() throws Exception {
-            // arrange
             Page<MerchantDto> page = new PageImpl<>(List.of(), PageRequest.of(0, 20), 0);
             when(merchantService.getAllMerchants(eq(USER_ID), eq(null), eq(MerchantListFilter.SIMILAR_NAMES), any(Pageable.class)))
                     .thenReturn(page);
 
-            // act & assert & verify
             mockMvc.perform(get(BASE_URL).param("filter", "SIMILAR_NAMES"))
                     .andExpect(status().isOk());
 
@@ -126,7 +118,6 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("PF-986: GET should reject an unknown filter with a 400 and never call the service")
         void getMerchants_shouldRejectUnknownFilter() throws Exception {
-            // act & assert & verify
             mockMvc.perform(get(BASE_URL).param("filter", "everything"))
                     .andExpect(status().isBadRequest());
 
@@ -134,8 +125,6 @@ class MerchantControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code POST /api/v1/merchants} creates the merchant and returns its new id, and returns a 400 with field-level {@code validationErrors} for a blank {@code name}. */
-    /** {@code POST /api/v1/merchants/suggestions} (PF-982) passes the names and limit (default 5) to the service and validates the body. */
     @Nested
     @DisplayName("suggestMerchants")
     class SuggestMerchantsTests {
@@ -145,12 +134,10 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST should return suggestions per name, defaulting the limit to 5")
         void suggestMerchants_shouldReturnSuggestions() throws Exception {
-            // arrange
             MerchantDto kroger = new MerchantDto(MERCHANT_ID, USER_ID, "Kroger", null, null, null, null, 0, 0, 0, List.of());
             when(merchantService.suggestMerchants(USER_ID, List.of(KROGER_INC), 5))
                     .thenReturn(List.of(new MerchantSuggestionDto(KROGER_INC, List.of(kroger))));
 
-            // act & assert & verify
             mockMvc.perform(post(URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -164,10 +151,8 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST should return 400 for a limit over 20 or more than 100 names")
         void suggestMerchants_shouldValidate() throws Exception {
-            // arrange
             List<String> tooMany = IntStream.range(0, 101).mapToObj(i -> "N" + i).toList();
 
-            // act & assert & verify
             mockMvc.perform(post(URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -184,11 +169,9 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST should return 400 for a null name or a name over 255 characters")
         void suggestMerchants_shouldValidateEachName() throws Exception {
-            // arrange
             String nullName = "{\"names\":[\"KROGER\",null],\"limit\":5}";
             String longName = objectMapper.writeValueAsString(new MerchantSuggestionRequest(List.of("K".repeat(256)), 5));
 
-            // act & assert & verify
             mockMvc.perform(post(URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -203,7 +186,6 @@ class MerchantControllerTest extends BaseControllerTest {
         }
     }
 
-    /** POST /merchants: creating a merchant from its request body. */
     @Nested
     @DisplayName("createMerchant")
     class CreateMerchantTests {
@@ -211,11 +193,9 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST should create the merchant and return the new id")
         void createMerchant_shouldCreate() throws Exception {
-            // arrange
             MerchantCreateRequest request = MerchantCreateRequest.builder().userId(USER_ID).name("Trader Joe's").build();
             when(merchantService.createMerchant(eq(USER_ID), any(MerchantCreateRequest.class))).thenReturn(42L);
 
-            // act & assert & verify
             mockMvc.perform(post(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -229,10 +209,8 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST should return 400 Bad Request when name is blank")
         void createMerchant_shouldReturn400WhenNameBlank() throws Exception {
-            // arrange
             MerchantCreateRequest request = MerchantCreateRequest.builder().userId(USER_ID).name("").build();
 
-            // act & assert & verify
             mockMvc.perform(post(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -242,14 +220,6 @@ class MerchantControllerTest extends BaseControllerTest {
         }
     }
 
-    /**
-     * {@code PUT /api/v1/merchants} updates the merchant and returns the affected-row count,
-     * returns a 400 with field-level {@code validationErrors} for a blank {@code name}, a 404
-     * when the service throws {@link ResourceNotFoundException}, and -- unlike the 404 case,
-     * which exercises a service-level exception -- a 403 that's confirmed to come from the real
-     * {@code @PreAuthorize("@ss.isMerchantOwner(...)")} check itself: the service method is
-     * verified never invoked at all when {@code securityService.isMerchantOwner} is stubbed false.
-     */
     @Nested
     @DisplayName("updateMerchant")
     class UpdateMerchantTests {
@@ -257,11 +227,9 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("PUT should update the merchant and return the rows-affected count")
         void updateMerchant_shouldUpdate() throws Exception {
-            // arrange
             MerchantUpdateRequest request = MerchantUpdateRequest.builder().id(MERCHANT_ID).name("Corrected Name").build();
             when(merchantService.updateMerchant(eq(USER_ID), any(MerchantUpdateRequest.class))).thenReturn(1);
 
-            // act & assert & verify
             mockMvc.perform(put(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -275,10 +243,8 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("PUT should return 400 Bad Request when name is blank")
         void updateMerchant_shouldReturn400WhenNameBlank() throws Exception {
-            // arrange
             MerchantUpdateRequest request = MerchantUpdateRequest.builder().id(MERCHANT_ID).name("").build();
 
-            // act & assert & verify
             mockMvc.perform(put(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -290,12 +256,10 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("PUT should return 404 Not Found when the merchant doesn't exist")
         void updateMerchant_shouldReturn404WhenNotFound() throws Exception {
-            // arrange
             MerchantUpdateRequest request = MerchantUpdateRequest.builder().id(MERCHANT_ID).name("Corrected Name").build();
             when(merchantService.updateMerchant(eq(USER_ID), any(MerchantUpdateRequest.class)))
                     .thenThrow(new ResourceNotFoundException("Merchant not found."));
 
-            // act & assert & verify
             mockMvc.perform(put(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -309,23 +273,19 @@ class MerchantControllerTest extends BaseControllerTest {
                 + "-- exercises the real @PreAuthorize + SecurityService.isMerchantOwner path, not a "
                 + "service-level exception standing in for it")
         void updateMerchant_shouldReturn403WhenNotOwner() throws Exception {
-            // arrange -- overrides BaseControllerTest's default (permissive) stub for this one test
             when(securityService.isMerchantOwner(eq(MERCHANT_ID), any())).thenReturn(false);
             MerchantUpdateRequest request = MerchantUpdateRequest.builder().id(MERCHANT_ID).name("Someone Else's Merchant").build();
 
-            // act & assert & verify
             mockMvc.perform(put(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isForbidden());
 
-            // the request never reached the service -- @PreAuthorize denied it first
             verify(merchantService, never()).updateMerchant(anyLong(), any());
         }
     }
 
-    /** {@code DELETE /api/v1/merchants/{id}} returns 204 on success, and a real {@code @PreAuthorize}-enforced 403 (service never invoked) when {@code securityService.isMerchantOwner} is stubbed false. */
     @Nested
     @DisplayName("deleteMerchant")
     class DeleteMerchantTests {
@@ -333,7 +293,6 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("DELETE should delete the merchant and return 204")
         void deleteMerchant_shouldDelete() throws Exception {
-            // act & assert & verify
             mockMvc.perform(delete("/api/v1/merchants/{id}", MERCHANT_ID).with(csrf()))
                     .andExpect(status().isNoContent());
 
@@ -343,10 +302,8 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("DELETE should return 403 Forbidden when the authenticated user does not own the merchant")
         void deleteMerchant_shouldReturn403WhenNotOwner() throws Exception {
-            // arrange
             when(securityService.isMerchantOwner(eq(MERCHANT_ID), any())).thenReturn(false);
 
-            // act & assert & verify
             mockMvc.perform(delete("/api/v1/merchants/{id}", MERCHANT_ID).with(csrf()))
                     .andExpect(status().isForbidden());
 
@@ -354,7 +311,6 @@ class MerchantControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code GET /api/v1/merchants/{id}/description-links} returns the merchant's linked descriptions, and a real {@code @PreAuthorize}-enforced 403 when {@code securityService.isMerchantOwner} is stubbed false. */
     @Nested
     @DisplayName("getDescriptionLinks")
     class GetDescriptionLinksTests {
@@ -362,12 +318,10 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("GET /{id}/description-links should return the merchant's linked descriptions")
         void getDescriptionLinks_shouldReturnLinks() throws Exception {
-            // arrange
             MerchantDescriptionLinkDto link = MerchantDescriptionLinkDto.builder()
                     .id(LINK_ID).merchantId(MERCHANT_ID).description(DESCRIPTION_STARBUCKS).build();
             when(merchantService.getDescriptionLinks(USER_ID, MERCHANT_ID)).thenReturn(List.of(link));
 
-            // act & assert & verify
             mockMvc.perform(get(DESCRIPTION_LINKS_URL, MERCHANT_ID))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$", hasSize(1)))
@@ -379,16 +333,13 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("GET /{id}/description-links should return 403 Forbidden when not owner")
         void getDescriptionLinks_shouldReturn403WhenNotOwner() throws Exception {
-            // arrange
             when(securityService.isMerchantOwner(eq(MERCHANT_ID), any())).thenReturn(false);
 
-            // act & assert & verify
             mockMvc.perform(get(DESCRIPTION_LINKS_URL, MERCHANT_ID))
                     .andExpect(status().isForbidden());
         }
     }
 
-    /** {@code POST /api/v1/merchants/{id}/description-links} records the link and returns 200 with the undo-ready result, returns a 400 (and never calls the service) for a blank description, and a real {@code @PreAuthorize}-enforced 403 (service never invoked) when {@code securityService.isMerchantOwner} is stubbed false. */
     @Nested
     @DisplayName("addDescriptionLink")
     class AddDescriptionLinkTests {
@@ -396,11 +347,9 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /{id}/description-links should link, fill and return 200 with the result")
         void addDescriptionLink_shouldRecord() throws Exception {
-            // arrange
             MerchantDescriptionLinkCreateRequest request = new MerchantDescriptionLinkCreateRequest(DESCRIPTION_STARBUCKS);
             when(descriptionLinkService.linkDescriptions(USER_ID, MERCHANT_ID, List.of(DESCRIPTION_STARBUCKS))).thenReturn(linkResult());
 
-            // act & assert & verify
             mockMvc.perform(post(DESCRIPTION_LINKS_URL, MERCHANT_ID)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -418,10 +367,8 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /{id}/description-links should return 400 Bad Request when description is blank")
         void addDescriptionLink_shouldReturn400WhenBlank() throws Exception {
-            // arrange
             MerchantDescriptionLinkCreateRequest request = new MerchantDescriptionLinkCreateRequest("");
 
-            // act & assert & verify
             mockMvc.perform(post(DESCRIPTION_LINKS_URL, MERCHANT_ID)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -434,11 +381,9 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /{id}/description-links should return 403 Forbidden when not owner")
         void addDescriptionLink_shouldReturn403WhenNotOwner() throws Exception {
-            // arrange
             when(securityService.isMerchantOwner(eq(MERCHANT_ID), any())).thenReturn(false);
             MerchantDescriptionLinkCreateRequest request = new MerchantDescriptionLinkCreateRequest(DESCRIPTION_STARBUCKS);
 
-            // act & assert & verify
             mockMvc.perform(post(DESCRIPTION_LINKS_URL, MERCHANT_ID)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -449,7 +394,6 @@ class MerchantControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code POST /api/v1/merchants/{id}/description-links/bulk} records every description and returns 200 with the result, returns a 400 (and never calls the service) for an empty list or a blank entry, and a real {@code @PreAuthorize}-enforced 403 when {@code securityService.isMerchantOwner} is stubbed false. */
     @Nested
     @DisplayName("addDescriptionLinks")
     class AddDescriptionLinksTests {
@@ -459,11 +403,9 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /{id}/description-links/bulk should link every description and return 200 with the result")
         void addDescriptionLinks_shouldRecord() throws Exception {
-            // arrange
             MerchantDescriptionLinkBulkCreateRequest request = new MerchantDescriptionLinkBulkCreateRequest(List.of(DESCRIPTION_STARBUCKS, "SHELL OIL"));
             when(descriptionLinkService.linkDescriptions(USER_ID, MERCHANT_ID, List.of(DESCRIPTION_STARBUCKS, "SHELL OIL"))).thenReturn(linkResult());
 
-            // act & assert & verify
             mockMvc.perform(post(BULK_URL, MERCHANT_ID)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -477,10 +419,8 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /{id}/description-links/bulk should return 400 Bad Request for an empty list")
         void addDescriptionLinks_shouldReturn400WhenEmpty() throws Exception {
-            // arrange
             MerchantDescriptionLinkBulkCreateRequest request = new MerchantDescriptionLinkBulkCreateRequest(List.of());
 
-            // act & assert & verify
             mockMvc.perform(post(BULK_URL, MERCHANT_ID)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -493,10 +433,8 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /{id}/description-links/bulk should return 400 Bad Request when an entry is blank")
         void addDescriptionLinks_shouldReturn400WhenEntryBlank() throws Exception {
-            // arrange
             MerchantDescriptionLinkBulkCreateRequest request = new MerchantDescriptionLinkBulkCreateRequest(List.of(DESCRIPTION_STARBUCKS, " "));
 
-            // act & assert & verify
             mockMvc.perform(post(BULK_URL, MERCHANT_ID)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -509,11 +447,9 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /{id}/description-links/bulk should return 403 Forbidden when not owner")
         void addDescriptionLinks_shouldReturn403WhenNotOwner() throws Exception {
-            // arrange
             when(securityService.isMerchantOwner(eq(MERCHANT_ID), any())).thenReturn(false);
             MerchantDescriptionLinkBulkCreateRequest request = new MerchantDescriptionLinkBulkCreateRequest(List.of(DESCRIPTION_STARBUCKS));
 
-            // act & assert & verify
             mockMvc.perform(post(BULK_URL, MERCHANT_ID)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -524,7 +460,6 @@ class MerchantControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code POST /api/v1/merchants/{id}/description-links/check} (PF-983) returns the look-alike warnings, validates the body, and returns a real {@code @PreAuthorize}-enforced 403 when not owner. */
     @Nested
     @DisplayName("checkDescriptionLinks")
     class CheckDescriptionLinksTests {
@@ -536,14 +471,12 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /{id}/description-links/check should return the warnings")
         void checkDescriptionLinks_shouldReturnWarnings() throws Exception {
-            // arrange
             MerchantDto fuel = new MerchantDto(2L, USER_ID, "Kroger Fuel Center", null, null, null, null, 0, 0, 0, List.of());
             LookAlikeWarningDto warning = new LookAlikeWarningDto(
                     "KROGER FUEL CTR", List.of("FUEL", "CTR"), List.of(FUEL), List.of(fuel), "KROGER");
             when(descriptionLinkService.checkDescriptionLinks(USER_ID, MERCHANT_ID, List.of(STORE, FUEL)))
                     .thenReturn(new DescriptionLinkCheckDto(MERCHANT_ID, List.of(warning)));
 
-            // act & assert & verify
             mockMvc.perform(post(CHECK_URL, MERCHANT_ID)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -560,10 +493,8 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /{id}/description-links/check should return 400 for no descriptions or more than 5000")
         void checkDescriptionLinks_shouldValidate() throws Exception {
-            // arrange
             List<String> tooMany = IntStream.range(0, 5001).mapToObj(i -> "D" + i).toList();
 
-            // act & assert & verify
             mockMvc.perform(post(CHECK_URL, MERCHANT_ID)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -580,10 +511,8 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /{id}/description-links/check should return 403 Forbidden when not owner")
         void checkDescriptionLinks_shouldReturn403WhenNotOwner() throws Exception {
-            // arrange
             when(securityService.isMerchantOwner(eq(MERCHANT_ID), any())).thenReturn(false);
 
-            // act & assert & verify
             mockMvc.perform(post(CHECK_URL, MERCHANT_ID)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -593,7 +522,6 @@ class MerchantControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code POST /api/v1/merchants/{id}/description-links/undo} takes a link result back and returns what was restored, rejects a result for another merchant or a malformed one with 400, and returns a real {@code @PreAuthorize}-enforced 403 when not owner. */
     @Nested
     @DisplayName("undoDescriptionLinks")
     class UndoDescriptionLinksTests {
@@ -603,11 +531,9 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /{id}/description-links/undo should undo and return 200 with the undo result")
         void undo_shouldReturnResult() throws Exception {
-            // arrange
             DescriptionLinkResultDto result = linkResult();
             when(descriptionLinkService.undoLink(USER_ID, result)).thenReturn(new DescriptionLinkUndoResultDto(1, 0, 1, List.of(10L)));
 
-            // act & assert & verify
             mockMvc.perform(post(UNDO_URL, MERCHANT_ID)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -623,10 +549,8 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /{id}/description-links/undo should return 400 when the result is for another merchant")
         void undo_shouldReturn400ForOtherMerchant() throws Exception {
-            // arrange
             DescriptionLinkResultDto result = new DescriptionLinkResultDto(999L, 0, 0, 0, List.of(), List.of());
 
-            // act & assert & verify
             mockMvc.perform(post(UNDO_URL, MERCHANT_ID)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -639,10 +563,8 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /{id}/description-links/undo should return 400 when the lists are missing")
         void undo_shouldReturn400WhenMalformed() throws Exception {
-            // arrange
             String body = "{\"merchantId\":" + MERCHANT_ID + "}";
 
-            // act & assert & verify
             mockMvc.perform(post(UNDO_URL, MERCHANT_ID)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -655,10 +577,8 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /{id}/description-links/undo should return 403 Forbidden when not owner")
         void undo_shouldReturn403WhenNotOwner() throws Exception {
-            // arrange
             when(securityService.isMerchantOwner(eq(MERCHANT_ID), any())).thenReturn(false);
 
-            // act & assert & verify
             mockMvc.perform(post(UNDO_URL, MERCHANT_ID)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -669,7 +589,6 @@ class MerchantControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code DELETE /api/v1/merchants/{id}/description-links/{linkId}} deletes the link and returns 204, and a real {@code @PreAuthorize}-enforced 403 (service never invoked) when {@code securityService.isMerchantOwner} is stubbed false -- note the ownership check here is still against the parent merchant id, not the link id itself. */
     @Nested
     @DisplayName("deleteDescriptionLink")
     class DeleteDescriptionLinkTests {
@@ -677,7 +596,6 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("DELETE /{id}/description-links/{linkId} should delete the link and return 204")
         void deleteDescriptionLink_shouldDelete() throws Exception {
-            // act & assert & verify
             mockMvc.perform(delete("/api/v1/merchants/{id}/description-links/{linkId}", MERCHANT_ID, LINK_ID).with(csrf()))
                     .andExpect(status().isNoContent());
 
@@ -687,10 +605,8 @@ class MerchantControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("DELETE /{id}/description-links/{linkId} should return 403 Forbidden when not owner")
         void deleteDescriptionLink_shouldReturn403WhenNotOwner() throws Exception {
-            // arrange
             when(securityService.isMerchantOwner(eq(MERCHANT_ID), any())).thenReturn(false);
 
-            // act & assert & verify
             mockMvc.perform(delete("/api/v1/merchants/{id}/description-links/{linkId}", MERCHANT_ID, LINK_ID).with(csrf()))
                     .andExpect(status().isForbidden());
 

@@ -19,11 +19,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
 
-/**
- * CSV import for a single account: {@link #uploadTransactions} parses a bank statement file into
- * a preview without saving it, and {@link #saveTransactions} commits a previously previewed batch.
- * Both endpoints are ownership-guarded on the {@code accountId} path variable.
- */
 @Tag(name = "Transaction Import", description = "CSV upload, preview, and save for a single account")
 @RestController
 @RequestMapping("/api/v1/accounts/{accountId}")
@@ -32,17 +27,6 @@ public class TransactionController {
 
     private final TransactionImportService transactionImportService;
 
-    /**
-     * Parses an uploaded CSV file in the given bank's format into a preview of the transactions
-     * it contains, without saving them.
-     *
-     * @param accountId   the account to associate the import with
-     * @param file        the CSV file to parse
-     * @param bankName    the bank format to parse the file as
-     * @param userDetails the authenticated user
-     * @return the previewed transactions
-     * @throws IOException if the file can't be read
-     */
     @Operation(summary = "Preview a CSV upload", description = "Parses an uploaded CSV file into a preview of its transactions, without saving them")
     @ApiResponse(responseCode = "200", description = "Preview returned")
     @ApiResponse(responseCode = "400", description = "File is empty or malformed")
@@ -67,15 +51,6 @@ public class TransactionController {
         }
     }
 
-    /**
-     * Saves a previously previewed batch of transactions to this account.
-     *
-     * @param accountId   the account to save the transactions to
-     * @param request     the previewed transactions, source filename, and file hash (for
-     *                    duplicate-import detection)
-     * @param userDetails the authenticated user
-     * @return a confirmation message including how many were saved
-     */
     @Operation(summary = "Save previewed transactions", description = "Saves a previously previewed batch of transactions to this account")
     @ApiResponse(responseCode = "200", description = "Transactions saved, confirmation message returned")
     @ApiResponse(responseCode = "403", description = "Forbidden -- the authenticated user does not own this account")
@@ -92,7 +67,6 @@ public class TransactionController {
                 request.transactions(),
                 request.fileName(),
                 request.fileHash(),
-                // this legacy per-account save never reviewed merchants, so keep the description fallback
                 false
         ).saved();
 

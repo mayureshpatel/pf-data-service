@@ -10,7 +10,6 @@ import java.util.stream.IntStream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Verifies {@link CategoryBatchRequest}'s bean-validation limits: group count, name length and the total-name cap. */
 @DisplayName("CategoryBatchRequest Validation Tests")
 class CategoryBatchRequestTest extends ValidatorTestBase {
 

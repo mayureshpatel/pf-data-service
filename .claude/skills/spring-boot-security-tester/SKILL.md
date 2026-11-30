@@ -27,7 +27,7 @@ This skill guides the generation of unit tests for security-critical components.
         `JwtAuthenticationFilter`'s 401 response), assert the actual response body shape is
         consistent with the rest of the app's error format, not just the status code — see
         `JwtAuthenticationFilterTest.java` for the real pattern.
-    -   Follow the AAA pattern with `// arrange`, `// act`, `// assert & verify` comments.
+    -   Follow the AAA pattern, separating the arrange, act and assert sections with a single blank line. Do not write comments of any kind (no `// arrange` labels, no Javadoc); Checkstyle fails the build on them.
 6.  **Validate**: Run the tests and check JaCoCo coverage.
 
 ## 🚨 Gotchas

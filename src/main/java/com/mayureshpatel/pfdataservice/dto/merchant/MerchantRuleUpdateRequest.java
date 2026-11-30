@@ -18,11 +18,6 @@ import lombok.ToString;
 import java.math.BigDecimal;
 import java.util.List;
 
-/**
- * The request payload for updating an existing merchant rule, identified by {@code id}; the same
- * fields and validation as {@link MerchantRuleCreateRequest}. A null {@code matchType} defaults
- * to {@code OR} and a null {@code priority} to 0.
- */
 @Getter
 @Builder(toBuilder = true)
 @ToString
@@ -52,9 +47,6 @@ public class MerchantRuleUpdateRequest {
     @PositiveOrZero(message = "Maximum amount must be a positive number or zero.")
     private final BigDecimal maxAmount;
 
-    /**
-     * @return true unless both bounds are set and the minimum exceeds the maximum
-     */
     @JsonIgnore
     @Schema(hidden = true)
     @AssertTrue(message = "Minimum amount cannot exceed maximum amount.")

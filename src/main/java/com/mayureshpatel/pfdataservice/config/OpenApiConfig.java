@@ -8,18 +8,9 @@ import io.swagger.v3.oas.models.security.SecurityScheme;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/**
- * Configuration class for OpenAPI documentation setup.
- */
 @Configuration
 public class OpenApiConfig {
 
-    /**
-     * Registers the JWT bearer-token security scheme so Swagger UI's "Authorize" dialog and the
-     * generated OpenAPI spec both reflect this API's actual authentication mechanism.
-     *
-     * @return the customized OpenAPI definition
-     */
     @Bean
     public OpenAPI customOpenAPI() {
         final String securitySchemeName = "bearerAuth";

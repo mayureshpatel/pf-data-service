@@ -18,15 +18,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 
-/**
- * Extracts and validates a Bearer JWT once per request, populating the
- * {@link SecurityContextHolder} on success. A request with no {@code Authorization} header, or
- * one that isn't a Bearer token, is passed through unauthenticated rather than rejected here --
- * enforcement of which endpoints actually require authentication is left to Spring Security's own
- * configuration further down the chain. An expired token and any other validation failure
- * (malformed token, unknown user, signature mismatch) are caught separately so each can return
- * its own distinct 401 JSON body.
- */
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -35,13 +26,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
     private final UserService userService;
 
-    /**
-     * Skips the auth endpoints: login, register, refresh and logout take no Bearer credential, and a stale
-     * access token that the browser still attaches must not turn a refresh into a "token expired" 401.
-     *
-     * @param request the incoming request
-     * @return true for paths under {@code /api/v1/auth/}
-     */
     @Override
     protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
         return request.getRequestURI().startsWith("/api/v1/auth/");

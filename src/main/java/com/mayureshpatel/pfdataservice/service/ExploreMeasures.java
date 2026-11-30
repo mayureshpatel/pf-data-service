@@ -9,11 +9,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 
-/**
- * Turns a group's income, expense and counts into the value of any explorer measure, and says whether
- * the group has anything to show for it. Definitions match the Dashboard: spending is expense, income is
- * income, net is income minus spending, and the savings rate is net over income.
- */
 @NoArgsConstructor(access = lombok.AccessLevel.PRIVATE)
 public final class ExploreMeasures {
 
@@ -21,12 +16,6 @@ public final class ExploreMeasures {
     private static final int AVERAGE_SCALE = 2;
     private static final BigDecimal HUNDRED = new BigDecimal("100");
 
-    /**
-     * @param measure the measure
-     * @param side    the side count and average look at
-     * @param data    the group's totals
-     * @return the measure's value, or null when it has none (a savings rate without income, an average without transactions)
-     */
     public static BigDecimal value(ExploreMeasure measure, ExploreSide side, ExploreRowData data) {
         return switch (measure) {
             case SPENDING -> data.expense();
@@ -38,22 +27,10 @@ public final class ExploreMeasures {
         };
     }
 
-    /**
-     * @param measure the measure
-     * @param side    the side count and average look at
-     * @param data    the group's totals
-     * @return whether the group has any transaction on the side the measure looks at
-     */
     public static boolean hasActivity(ExploreMeasure measure, ExploreSide side, ExploreRowData data) {
         return count(measure, side, data) > 0;
     }
 
-    /**
-     * @param measure the measure
-     * @param side    the side count and average look at
-     * @param data    the group's totals
-     * @return how many transactions the measure covers
-     */
     public static long count(ExploreMeasure measure, ExploreSide side, ExploreRowData data) {
         return switch (measure) {
             case SPENDING -> data.expenseCount();
@@ -63,10 +40,6 @@ public final class ExploreMeasures {
         };
     }
 
-    /**
-     * @param rows groups to add up
-     * @return one group holding the sums of all of them
-     */
     public static ExploreRowData sum(List<ExploreRowData> rows) {
         BigDecimal income = BigDecimal.ZERO;
         BigDecimal expense = BigDecimal.ZERO;

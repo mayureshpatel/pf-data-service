@@ -35,10 +35,6 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-/**
- * Unit tests for {@link CategoryRuleController}.
- * Follows the Gold Standard for controller testing.
- */
 @DisplayName("CategoryRuleController Unit Tests")
 @WithCustomMockUser(id = BaseControllerTest.USER_ID)
 class CategoryRuleControllerTest extends BaseControllerTest {
@@ -48,7 +44,6 @@ class CategoryRuleControllerTest extends BaseControllerTest {
     private static final String FIELD_KEYWORDS = "keywords";
     private static final Long RULE_ID = 1L;
 
-    /** {@code GET /api/v1/category-rules} returns the user's rules, or an empty list, not an error, when there are none. */
     @Nested
     @DisplayName("getRules")
     class GetRulesTests {
@@ -56,7 +51,6 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("GET should return list of rules for authenticated user")
         void getRules_shouldReturnList() throws Exception {
-            // arrange
             CategoryRuleDto ruleDto = CategoryRuleDto.builder()
                     .id(RULE_ID)
                     .keywords(List.of("AMZN"))
@@ -65,7 +59,6 @@ class CategoryRuleControllerTest extends BaseControllerTest {
 
             when(categoryRuleService.getRules(USER_ID)).thenReturn(List.of(ruleDto));
 
-            // act & assert & verify
             mockMvc.perform(get(BASE_URL))
                     .andExpect(status().isOk())
                     .andExpect(content().contentType(MediaType.APPLICATION_JSON))
@@ -79,17 +72,14 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("GET should return empty list when no rules exist")
         void getRules_shouldReturnEmptyList() throws Exception {
-            // arrange
             when(categoryRuleService.getRules(USER_ID)).thenReturn(Collections.emptyList());
 
-            // act & assert & verify
             mockMvc.perform(get(BASE_URL))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$", hasSize(0)));
         }
     }
 
-    /** {@code POST /api/v1/category-rules} creates the rule and returns its new id, and returns a 400 naming every violated field at once (missing {@code keywords} and {@code categoryId} together) when the request fails validation. */
     @Nested
     @DisplayName("createRule")
     class CreateRuleTests {
@@ -97,7 +87,6 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST should create a new rule and return the generated id")
         void createRule_shouldReturnGeneratedId() throws Exception {
-            // arrange
             CategoryRuleCreateRequest request = CategoryRuleCreateRequest.builder()
                     .userId(USER_ID)
                     .keywords(List.of("Starbucks"))
@@ -107,7 +96,6 @@ class CategoryRuleControllerTest extends BaseControllerTest {
 
             when(categoryRuleService.createRule(eq(USER_ID), any(CategoryRuleCreateRequest.class))).thenReturn(42L);
 
-            // act & assert & verify
             mockMvc.perform(post(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -121,12 +109,10 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST should return 400 when there are more than 20 keywords (PF-911)")
         void createRule_moreThan20Keywords_returns400() throws Exception {
-            // arrange
             List<String> keywords = IntStream.rangeClosed(1, 21).mapToObj(i -> "KW" + i).toList();
             CategoryRuleCreateRequest request = CategoryRuleCreateRequest.builder()
                     .userId(USER_ID).categoryId(1L).keywords(keywords).build();
 
-            // act & assert & verify
             mockMvc.perform(post(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -140,13 +126,11 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST should return 400 Bad Request when validation fails")
         void createRule_shouldReturn400OnInvalidInput() throws Exception {
-            // arrange - missing keywords and categoryId
             CategoryRuleCreateRequest request = CategoryRuleCreateRequest.builder()
                     .userId(USER_ID)
                     .priority(5)
                     .build();
 
-            // act & assert & verify
             mockMvc.perform(post(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -156,7 +140,6 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code PUT /api/v1/category-rules} updates the rule and returns the affected-row count, and returns a 400 naming every violated field at once (missing {@code id}, {@code categoryId}, and {@code keywords} together) when the request fails validation. */
     @Nested
     @DisplayName("updateRule")
     class UpdateRuleTests {
@@ -164,7 +147,6 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("PUT should update an existing rule and return rows affected")
         void updateRule_shouldReturnRowsAffected() throws Exception {
-            // arrange
             CategoryRuleUpdateRequest request = CategoryRuleUpdateRequest.builder()
                     .id(RULE_ID)
                     .keywords(List.of("Updated Keyword"))
@@ -174,7 +156,6 @@ class CategoryRuleControllerTest extends BaseControllerTest {
 
             when(categoryRuleService.updateRule(eq(USER_ID), any(CategoryRuleUpdateRequest.class))).thenReturn(1);
 
-            // act & assert & verify
             mockMvc.perform(put(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -188,12 +169,10 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("PUT should return 400 when there are more than 20 keywords (PF-911)")
         void updateRule_moreThan20Keywords_returns400() throws Exception {
-            // arrange
             List<String> keywords = IntStream.rangeClosed(1, 21).mapToObj(i -> "KW" + i).toList();
             CategoryRuleUpdateRequest request = CategoryRuleUpdateRequest.builder()
                     .id(1L).categoryId(1L).keywords(keywords).build();
 
-            // act & assert & verify
             mockMvc.perform(put(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -207,12 +186,10 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("PUT should return 400 Bad Request when validation fails")
         void updateRule_shouldReturn400OnInvalidInput() throws Exception {
-            // arrange - missing id and categoryId
             CategoryRuleUpdateRequest request = CategoryRuleUpdateRequest.builder()
                     .priority(10)
                     .build();
 
-            // act & assert & verify
             mockMvc.perform(put(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -222,7 +199,6 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code POST /api/v1/category-rules/match-preview} returns the read-only match preview for a draft rule, 400 on validation failures, 404 for a rule that is not the caller's, and is closed to anonymous callers. */
     @Nested
     @DisplayName("matchPreview")
     class MatchPreviewTests {
@@ -237,14 +213,12 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /match-preview should return 200 with the preview body")
         void matchPreview_validRequest_returns200WithBody() throws Exception {
-            // arrange
             RuleMatchRowDto row = new RuleMatchRowDto(5L, OffsetDateTime.parse("2026-10-01T00:00:00Z"),
                     "AMAZON MKTP", new BigDecimal("-25.00"), "Checking", null,
                     RuleVerdict.WILL_CATEGORIZE, List.of());
             RuleMatchPreviewDto preview = new RuleMatchPreviewDto(1, 1, 0, 0, false, List.of(row), List.of(row.transactionId()));
             when(ruleMatchPreviewService.preview(eq(USER_ID), any(RuleMatchPreviewRequest.class))).thenReturn(preview);
 
-            // act & assert & verify
             mockMvc.perform(post(URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -263,10 +237,8 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /match-preview should return 400 when a keyword is blank")
         void matchPreview_blankKeyword_returns400() throws Exception {
-            // arrange
             RuleMatchPreviewRequest request = draft(null, List.of(KEYWORD, " "));
 
-            // act & assert & verify
             mockMvc.perform(post(URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -279,10 +251,8 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /match-preview should return 400 when there are more than 20 keywords")
         void matchPreview_moreThan20Keywords_returns400() throws Exception {
-            // arrange
             List<String> keywords = IntStream.rangeClosed(1, 21).mapToObj(i -> "KW" + i).toList();
 
-            // act & assert & verify
             mockMvc.perform(post(URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -295,11 +265,9 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /match-preview should return 200 with an empty preview for an empty keyword list")
         void matchPreview_emptyKeywordList_returns200Empty() throws Exception {
-            // arrange
             when(ruleMatchPreviewService.preview(eq(USER_ID), any(RuleMatchPreviewRequest.class)))
                     .thenReturn(RuleMatchPreviewDto.empty());
 
-            // act & assert & verify
             mockMvc.perform(post(URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -312,11 +280,9 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /match-preview should return 404 for an unknown or foreign rule id")
         void matchPreview_unknownOrForeignRuleId_returns404() throws Exception {
-            // arrange
             when(ruleMatchPreviewService.preview(eq(USER_ID), any(RuleMatchPreviewRequest.class)))
                     .thenThrow(new ResourceNotFoundException("Rule not found"));
 
-            // act & assert & verify
             mockMvc.perform(post(URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -328,19 +294,16 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         @WithAnonymousUser
         @DisplayName("POST /match-preview should reject an unauthenticated caller")
         void matchPreview_requiresAuthentication() throws Exception {
-            // act & assert & verify
             mockMvc.perform(post(URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(draft(null, List.of(KEYWORD)))))
-                    // no custom authentication entry point, so spring security answers 403
                     .andExpect(status().isForbidden());
 
             verifyNoInteractions(ruleMatchPreviewService);
         }
     }
 
-    /** {@code GET /api/v1/category-rules/preview} returns {@code CategoryRuleService#previewApply}'s change previews without applying anything. */
     @Nested
     @DisplayName("previewApply")
     class PreviewApplyTests {
@@ -348,11 +311,9 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("GET /preview should return rule change previews")
         void previewApply_shouldReturnPreviews() throws Exception {
-            // arrange
             RuleChangePreviewDto preview = new RuleChangePreviewDto("AMZN MKTP", "Uncategorized", "Shopping");
             when(categoryRuleService.previewApply(USER_ID)).thenReturn(List.of(preview));
 
-            // act & assert & verify
             mockMvc.perform(get("/api/v1/category-rules/preview"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$", hasSize(1)))
@@ -363,7 +324,6 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code POST /api/v1/category-rules/apply} delegates to {@code CategoryRuleService#applyRules} and returns 200. */
     @Nested
     @DisplayName("applyRules")
     class ApplyRulesTests {
@@ -371,7 +331,6 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST /apply should trigger rule application and return 200")
         void applyRules_shouldReturnOk() throws Exception {
-            // act & assert & verify
             mockMvc.perform(post("/api/v1/category-rules/apply")
                             .with(csrf()))
                     .andExpect(status().isOk());
@@ -380,7 +339,6 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code DELETE /api/v1/category-rules/{id}} returns 204 on success. */
     @Nested
     @DisplayName("deleteRule")
     class DeleteRuleTests {
@@ -388,7 +346,6 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("DELETE should remove rule and return 204 No Content")
         void deleteRule_shouldReturnNoContent() throws Exception {
-            // act & assert & verify
             mockMvc.perform(delete("/api/v1/category-rules/{id}", RULE_ID)
                             .with(csrf()))
                     .andExpect(status().isNoContent());
@@ -397,7 +354,6 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code DELETE} returns 404 when the service throws {@link ResourceNotFoundException}; an unexpected exception elsewhere surfaces as a generic 500 via {@code GlobalExceptionHandler}'s catch-all. */
     @Nested
     @DisplayName("Error Handling")
     class ErrorHandlingTests {
@@ -405,11 +361,9 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("DELETE should return 404 Not Found when rule does not exist")
         void deleteRule_shouldReturn404() throws Exception {
-            // arrange
             org.mockito.Mockito.doThrow(new ResourceNotFoundException("Rule not found"))
                     .when(categoryRuleService).deleteRule(USER_ID, RULE_ID);
 
-            // act & assert & verify
             mockMvc.perform(delete("/api/v1/category-rules/{id}", RULE_ID)
                             .with(csrf()))
                     .andExpect(status().isNotFound());
@@ -418,17 +372,14 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("GET should return 500 when service fails unexpectedly")
         void getRules_shouldReturn500() throws Exception {
-            // arrange
             when(categoryRuleService.getRules(anyLong()))
                     .thenThrow(new RuntimeException("Database error"));
 
-            // act & assert & verify
             mockMvc.perform(get(BASE_URL))
                     .andExpect(status().isInternalServerError());
         }
     }
 
-    /** {@code POST /api/v1/category-rules/create-and-apply} (PF-920): the answer, and the validation of the rule and the id list. */
     @Nested
     @DisplayName("createAndApply")
     class CreateAndApplyTests {
@@ -441,11 +392,9 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST should return the rule id, the changed rows with previous categories and the skipped ids")
         void createAndApply_shouldReturnResult() throws Exception {
-            // arrange
             when(categoryRuleService.createAndApply(eq(USER_ID), any())).thenReturn(new CategoryRuleApplyResultDto(
                     9L, 2L, List.of(new AppliedCategoryChangeDto(5L, null), new AppliedCategoryChangeDto(6L, 3L)), List.of(7L)));
 
-            // act & assert & verify
             mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(BODY_OK))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.ruleId").value(9))
@@ -457,11 +406,9 @@ class CategoryRuleControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST should accept an empty id list (just the rule, no rows) but reject an invalid rule")
         void createAndApply_shouldValidate() throws Exception {
-            // arrange
             when(categoryRuleService.createAndApply(eq(USER_ID), any()))
                     .thenReturn(new CategoryRuleApplyResultDto(9L, 2L, List.of(), List.of()));
 
-            // act & assert & verify
             mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(BODY_NO_IDS))
                     .andExpect(status().isOk());
             mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(BODY_NO_KEYWORDS))

@@ -18,13 +18,6 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/**
- * PF-906: proves, against a real database, that the legacy save path (merchantsReviewed=false)
- * chooses each row's merchant link first, then the highest-ranked matching merchant rule, then
- * none; that a link recorded with different case and spacing still matches (the folded link key)
- * while rules match the raw description; that an amount-range rule decides per row; and that
- * applying a rule never creates a description link.
- */
 class CsvImportMerchantRuleIntegrationTest extends BaseIntegrationTest {
 
     private static final long USER_ID = 9061L;
@@ -65,8 +58,6 @@ class CsvImportMerchantRuleIntegrationTest extends BaseIntegrationTest {
             "INSERT INTO merchant_rule_keywords (rule_id, keyword) VALUES (9061, 'pf906 kroger'), (9062, 'pf906 kroger');"
     })
     void saveTransactions_legacyPath_linkBeatsRuleRuleFillsAndAmountRangeDecidesPerRow() {
-        // arrange
-        // the link is recorded with different case and spacing than the imported description
         merchantService.recordDescriptionLink(USER_ID, LINKED_MERCHANT_ID, "pf906   KROGER #1");
         int linksBefore = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM merchant_description_links", Integer.class);
         OffsetDateTime linked = OffsetDateTime.parse("2024-07-01T00:00:00Z");
@@ -74,14 +65,12 @@ class CsvImportMerchantRuleIntegrationTest extends BaseIntegrationTest {
         OffsetDateTime big = OffsetDateTime.parse("2024-07-03T00:00:00Z");
         OffsetDateTime none = OffsetDateTime.parse("2024-07-04T00:00:00Z");
 
-        // act
         importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(
                 row(linked, "PF906 Kroger #1", "12.00"),
                 row(small, "PF906 KROGER #2", "12.00"),
                 row(big, "PF906 KROGER #2", "120.00"),
                 row(none, "PF906 SOMEWHERE ELSE", "12.00")), null, null, false);
 
-        // assert & verify
         assertEquals(LINKED_MERCHANT_ID, merchantIdOf(linked));
         assertEquals(SMALL_MERCHANT_ID, merchantIdOf(small));
         assertEquals(RULE_MERCHANT_ID, merchantIdOf(big));

@@ -5,16 +5,6 @@ import lombok.Builder;
 
 import java.math.BigDecimal;
 
-/**
- * Represents a budget object.
- *
- * @param id       the budget id
- * @param userId   the budget user
- * @param category the budget category
- * @param amount   the budget amount
- * @param month    the budget month
- * @param year     the budget year
- */
 @Builder
 public record BudgetDto(
         Long id,

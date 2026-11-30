@@ -35,7 +35,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Verifies {@code BulkTransactionController}'s single {@code POST /api/v1/transactions/bulk} endpoint delegates to {@code TransactionImportService#saveBulkTransactions} and returns its per-file results. */
 @WebMvcTest(BulkTransactionController.class)
 class BulkTransactionControllerTest {
 
@@ -63,15 +62,12 @@ class BulkTransactionControllerTest {
     @DisplayName("should handle bulk save properly")
     @WithCustomMockUser(id = 1L)
     void shouldHandleBulkSave() throws Exception {
-        // arrange
         when(transactionImportService.saveBulkTransactions(eq(1L), any())).thenReturn(List.of(
                 new FileImportResultDto("a.csv", FileImportStatus.IMPORTED, 5, 2, null),
                 new FileImportResultDto("b.csv", FileImportStatus.SKIPPED_ALREADY_IMPORTED, 0, 0, null),
                 new FileImportResultDto("c.csv", FileImportStatus.FAILED, 0, 0, "boom")));
 
-        // act
         mockMvc.perform(post("/api/v1/transactions/bulk").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("[]"))
-                // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(3)))
                 .andExpect(jsonPath("$[0].fileName").value("a.csv"))
@@ -88,14 +84,11 @@ class BulkTransactionControllerTest {
     @DisplayName("should return the already-imported subset from import-check")
     @WithCustomMockUser(id = 1L)
     void shouldReturnAlreadyImportedHashes() throws Exception {
-        // arrange
         when(transactionImportService.findAlreadyImported(eq(1L), any()))
                 .thenReturn(List.of(new ImportHashCheckRequest(7L, "abc")));
 
-        // act
         mockMvc.perform(post(IMPORT_CHECK_URL).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("[{\"accountId\":7,\"fileHash\":\"abc\"},{\"accountId\":7,\"fileHash\":\"def\"}]"))
-                // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].accountId").value(7))
@@ -106,10 +99,8 @@ class BulkTransactionControllerTest {
     @DisplayName("should reject import-check items with a blank hash or null account")
     @WithCustomMockUser(id = 1L)
     void shouldRejectInvalidImportCheckItems() throws Exception {
-        // act
         mockMvc.perform(post(IMPORT_CHECK_URL).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("[{\"accountId\":null,\"fileHash\":\" \"}]"))
-                // assert & verify
                 .andExpect(status().isBadRequest());
     }
 
@@ -117,12 +108,9 @@ class BulkTransactionControllerTest {
     @DisplayName("should reject import-check lists over 1000 items")
     @WithCustomMockUser(id = 1L)
     void shouldRejectOversizedImportCheckList() throws Exception {
-        // arrange
         String body = "[" + String.join(",", Collections.nCopies(1001, "{\"accountId\":1,\"fileHash\":\"h\"}")) + "]";
 
-        // act
         mockMvc.perform(post(IMPORT_CHECK_URL).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
-                // assert & verify
                 .andExpect(status().isBadRequest());
     }
 
@@ -130,9 +118,7 @@ class BulkTransactionControllerTest {
     @DisplayName("should reject a null entry in the import-check list with 400")
     @WithCustomMockUser(id = 1L)
     void shouldRejectNullImportCheckEntry() throws Exception {
-        // act
         mockMvc.perform(post(IMPORT_CHECK_URL).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("[null]"))
-                // assert & verify
                 .andExpect(status().isBadRequest());
     }
 
@@ -140,14 +126,11 @@ class BulkTransactionControllerTest {
     @DisplayName("should return 404 from import-check when a candidate account does not exist")
     @WithCustomMockUser(id = 1L)
     void shouldReturnNotFoundForUnknownAccount() throws Exception {
-        // arrange
         when(transactionImportService.findAlreadyImported(eq(1L), any()))
                 .thenThrow(new ResourceNotFoundException("Account not found with ID: 9"));
 
-        // act
         mockMvc.perform(post(IMPORT_CHECK_URL).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("[{\"accountId\":9,\"fileHash\":\"h\"}]"))
-                // assert & verify
                 .andExpect(status().isNotFound());
     }
 
@@ -155,14 +138,9 @@ class BulkTransactionControllerTest {
     @DisplayName("should keep /bulk validation unchanged: an element with empty transactions is rejected as before")
     @WithCustomMockUser(id = 1L)
     void shouldKeepBulkValidationUnchangedForEmptyTransactions() throws Exception {
-        // arrange: pre-existing behavior (verified against the controller before import-check was added):
-        // spring's built-in method validation cascades into /bulk elements, and the resulting
-        // HandlerMethodValidationException is mapped to 500 by the global handler. pinned, not endorsed.
 
-        // act
         mockMvc.perform(post("/api/v1/transactions/bulk").with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("[{\"transactions\":[],\"fileName\":\"a.csv\",\"fileHash\":\"h\",\"accountId\":1}]"))
-                // assert & verify
                 .andExpect(status().isInternalServerError());
     }
 }

@@ -27,11 +27,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * PF-934: creating a category rule and a merchant rule together against a real Postgres -- both
- * applied to the chosen rows with previous values reported, a new merchant created in the same
- * step, and all-or-nothing across the two kinds when the second part fails.
- */
 @AutoConfigureMockMvc
 @Sql(statements = {
         "DELETE FROM category_rules WHERE user_id = 950;",
@@ -102,10 +97,8 @@ class RuleApplicationBothIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should create both rules and apply each to its own chosen rows, reporting previous values")
     @WithCustomMockUser(id = USER_ID)
     void shouldCreateAndApplyBothKinds() throws Exception {
-        // act -- the category rule takes both rows, the merchant rule only the first
         mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(body(existingMerchant(), List.of(95011L, 95012L), List.of(95011L))))
-                // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.category.ruleId").isNumber())
                 .andExpect(jsonPath("$.category.changes.length()").value(2))
@@ -124,10 +117,8 @@ class RuleApplicationBothIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should save nothing, not even the category part, when the merchant part fails")
     @WithCustomMockUser(id = USER_ID)
     void shouldSaveNothingWhenTheSecondKindFails() throws Exception {
-        // act -- the merchant part names a transaction that is not the user's
         mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(body(existingMerchant(), List.of(95011L), List.of(95014L))))
-                // assert & verify
                 .andExpect(status().isForbidden());
 
         assertThat(categoryOf(95011L)).isNull();
@@ -139,18 +130,14 @@ class RuleApplicationBothIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should create a new merchant in the same step, and keep nothing of it when the category part fails first")
     @WithCustomMockUser(id = USER_ID)
     void shouldCreateTheMerchantInTheSameAllOrNothingStep() throws Exception {
-        // arrange -- the merchant is new; the category part names a foreign transaction and fails
         MerchantRuleApplyRule named = new MerchantRuleApplyRule(null, "PF934 Brand New", List.of(KEYWORD), null, null, null, null);
 
-        // act
         mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(body(named, List.of(95014L), List.of(95011L))))
-                // assert & verify
                 .andExpect(status().isForbidden());
         assertThat(jdbcClient.sql("select count(*) from merchants where user_id = 950 and name = 'PF934 Brand New'")
                 .query(Integer.class).single()).isZero();
 
-        // act -- now the same new merchant succeeds
         mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(body(named, List.of(95011L), List.of(95011L))))
                 .andExpect(status().isOk());

@@ -28,11 +28,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * Verifies that {@link TransactionService} create, edit and delete leave a MANUAL-balance account's
- * stored balance unchanged. The real {@link AccountBalanceUpdateService} runs over a mocked
- * repository so the balance actually written by {@code updateBalance} can be inspected.
- */
 @DisplayName("TransactionService with a MANUAL balance account")
 class ManualBalanceTransactionServiceTest {
 
@@ -67,22 +62,18 @@ class ManualBalanceTransactionServiceTest {
     @Test
     @DisplayName("createTransaction leaves the balance unchanged")
     void create_shouldNotChangeManualBalance() {
-        // arrange
         when(transactionRepository.insert(any(Transaction.class))).thenReturn(1);
         TransactionCreateRequest request = TransactionCreateRequest.builder().accountId(ACCOUNT_ID)
                 .amount(new BigDecimal("250.00")).type("CONTRIBUTION").description("401k").build();
 
-        // act
         service.createTransaction(USER_ID, request);
 
-        // assert & verify
         assertBalanceWrittenUnchanged();
     }
 
     @Test
     @DisplayName("updateTransaction leaves the balance unchanged")
     void update_shouldNotChangeManualBalance() {
-        // arrange
         Transaction original = Transaction.builder().id(TX_ID).account(manual).amount(new BigDecimal("250.00"))
                 .type(TransactionType.CONTRIBUTION).build();
         when(transactionRepository.findById(TX_ID, USER_ID)).thenReturn(Optional.of(original));
@@ -90,25 +81,20 @@ class ManualBalanceTransactionServiceTest {
         TransactionUpdateRequest request = TransactionUpdateRequest.builder().id(TX_ID).accountId(ACCOUNT_ID)
                 .amount(new BigDecimal("400.00")).type("EARNINGS").description("edited").build();
 
-        // act
         service.updateTransaction(USER_ID, request);
 
-        // assert & verify
         assertBalanceWrittenUnchanged();
     }
 
     @Test
     @DisplayName("deleteTransaction leaves the balance unchanged")
     void delete_shouldNotChangeManualBalance() {
-        // arrange
         Transaction existing = Transaction.builder().id(TX_ID).account(manual).amount(new BigDecimal("250.00"))
                 .type(TransactionType.CONTRIBUTION).build();
         when(transactionRepository.findById(TX_ID, USER_ID)).thenReturn(Optional.of(existing));
 
-        // act
         service.deleteTransaction(USER_ID, TX_ID);
 
-        // assert & verify
         assertBalanceWrittenUnchanged();
     }
 }

@@ -10,11 +10,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * PF-212's fix (disabling springdoc via {@code application-prod.yml}) only takes effect for the
- * {@code prod} profile. This confirms the other half of that ticket's acceptance criteria wasn't
- * broken in the process -- local development convenience is preserved outside {@code prod}.
- */
 @AutoConfigureMockMvc
 class SwaggerNonProdProfileIntegrationTest extends BaseIntegrationTest {
 

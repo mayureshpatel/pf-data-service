@@ -24,11 +24,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/**
- * Verifies {@link MerchantRuleCoverageService} (PF-984): a description counts as covered only when
- * the rule import would pick for it points at the requested merchant, using mocked repositories and
- * the real {@link RuleMatcher} so matching semantics are the import ones.
- */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("MerchantRuleCoverageService Unit Tests")
 class MerchantRuleCoverageServiceTest {
@@ -77,13 +72,10 @@ class MerchantRuleCoverageServiceTest {
     @Test
     @DisplayName("should cover a description when this merchant's rule wins it")
     void coverage_ownRuleWins_coversDescription() {
-        // arrange
         givenRules(rule(7L, KROGER, KEYWORD));
 
-        // act
         MerchantRuleCoverageDto result = coverage(STORE);
 
-        // assert & verify
         assertThat(result.merchantId()).isEqualTo(KROGER_ID);
         assertThat(result.coveredDescriptions()).containsExactly(STORE);
         assertThat(result.rules()).extracting(MerchantRuleRefDto::id).containsExactly(7L);
@@ -93,13 +85,10 @@ class MerchantRuleCoverageServiceTest {
     @Test
     @DisplayName("should not cover a description another merchant's higher-ranked rule wins")
     void coverage_otherRuleRanksFirst_notCovered() {
-        // arrange
         givenRules(rule(8L, FUEL, "KROGER FUEL"), rule(7L, KROGER, KEYWORD));
 
-        // act
         MerchantRuleCoverageDto result = coverage(STORE, FUEL_STORE);
 
-        // assert & verify
         assertThat(result.coveredDescriptions()).containsExactly(STORE);
         assertThat(result.rules()).extracting(MerchantRuleRefDto::id).containsExactly(7L);
     }
@@ -107,7 +96,6 @@ class MerchantRuleCoverageServiceTest {
     @Test
     @DisplayName("should not count a rule with an amount range, since a description has no amount")
     void coverage_amountRangeRule_notCovered() {
-        // arrange
         MerchantRule ranged = MerchantRule.builder()
                 .id(7L)
                 .keywords(List.of(KEYWORD))
@@ -118,10 +106,8 @@ class MerchantRuleCoverageServiceTest {
                 .build();
         givenRules(ranged);
 
-        // act
         MerchantRuleCoverageDto result = coverage(STORE);
 
-        // assert & verify
         assertThat(result.coveredDescriptions()).isEmpty();
         assertThat(result.rules()).isEmpty();
     }
@@ -129,13 +115,10 @@ class MerchantRuleCoverageServiceTest {
     @Test
     @DisplayName("should list each covered description and winning rule once, in rule order")
     void coverage_duplicates_listedOnceInRuleOrder() {
-        // arrange
         givenRules(rule(9L, KROGER, "#431"), rule(7L, KROGER, KEYWORD));
 
-        // act
         MerchantRuleCoverageDto result = coverage(FUEL_STORE, STORE, STORE);
 
-        // assert & verify
         assertThat(result.coveredDescriptions()).containsExactly(FUEL_STORE, STORE);
         assertThat(result.rules()).extracting(MerchantRuleRefDto::id).containsExactly(9L, 7L);
     }
@@ -143,11 +126,9 @@ class MerchantRuleCoverageServiceTest {
     @Test
     @DisplayName("should throw for a merchant that is not the caller's, before reading rules")
     void coverage_foreignMerchant_throws() {
-        // arrange
         when(merchantService.requireOwnedMerchant(USER_ID, KROGER_ID))
                 .thenThrow(new ResourceNotFoundException("Merchant not found."));
 
-        // act & assert & verify
         assertThatThrownBy(() -> coverage(STORE)).isInstanceOf(ResourceNotFoundException.class);
         verifyNoInteractions(merchantRuleRepository);
     }

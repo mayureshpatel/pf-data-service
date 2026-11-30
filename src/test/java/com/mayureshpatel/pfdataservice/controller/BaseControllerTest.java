@@ -18,10 +18,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-/**
- * Base class for all Controller tests to ensure ApplicationContext reuse.
- * By defining all shared mocks here, Spring caches the context for the entire suite.
- */
 @WebMvcTest
 @Import({SecurityConfig.class, JwtAuthenticationFilter.class, RefreshCookieFactory.class})
 @EnableConfigurationProperties(RefreshTokenProperties.class)
@@ -34,10 +30,6 @@ public abstract class BaseControllerTest {
 
     @Autowired
     protected ObjectMapper objectMapper;
-
-    // --- Shared Mocks ---
-    // Centralizing all mocks here ensures the ApplicationContext is identical across all controller tests.
-    // This allows Spring to reuse the context and avoids expensive context reloads.
 
     @MockitoBean
     protected AccountService accountService;
@@ -118,6 +110,5 @@ public abstract class BaseControllerTest {
         org.mockito.Mockito.when(securityService.isTagOwner(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
     }
 
-    // User ID constant for convenience
     protected static final long USER_ID = 1L;
 }

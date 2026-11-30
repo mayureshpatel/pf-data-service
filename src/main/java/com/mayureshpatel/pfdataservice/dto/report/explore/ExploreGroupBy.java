@@ -1,6 +1,5 @@
 package com.mayureshpatel.pfdataservice.dto.report.explore;
 
-/** How the Reports explorer groups its rows. */
 public enum ExploreGroupBy {
     CATEGORY,
     SUBCATEGORY,
@@ -12,9 +11,6 @@ public enum ExploreGroupBy {
     DAY_OF_WEEK,
     DAY;
 
-    /**
-     * @return whether this grouping buckets by time
-     */
     public boolean isTime() {
         return this == MONTH || this == WEEK || this == DAY;
     }

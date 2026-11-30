@@ -12,7 +12,6 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Verifies {@code RecurringTransactionCreateRequest}'s jakarta bean-validation constraints pass on a fully valid request and fail correctly per-field, one {@code @Nested} class per field below. Notably absent: despite {@code RecurringTransaction} inheriting a {@code category} field from {@code Transaction}, neither this request nor {@link RecurringTransactionUpdateRequestTest} has a {@code categoryId} field to validate. */
 @DisplayName("RecurringTransactionCreateRequest Validation Tests")
 class RecurringTransactionCreateRequestTest extends ValidatorTestBase {
 
@@ -36,7 +35,6 @@ class RecurringTransactionCreateRequestTest extends ValidatorTestBase {
         assertTrue(violations.isEmpty(), "Should have no violations");
     }
 
-    /** {@code userId} must be non-null and positive. */
     @Nested
     @DisplayName("Field: userId")
     class UserIdValidationTests {
@@ -59,7 +57,6 @@ class RecurringTransactionCreateRequestTest extends ValidatorTestBase {
         }
     }
 
-    /** {@code accountId} must be non-null and positive. */
     @Nested
     @DisplayName("Field: accountId")
     class AccountIdValidationTests {
@@ -82,7 +79,6 @@ class RecurringTransactionCreateRequestTest extends ValidatorTestBase {
         }
     }
 
-    /** {@code amount} must be non-null and within +/-9999999999.99. */
     @Nested
     @DisplayName("Field: amount")
     class AmountValidationTests {
@@ -114,7 +110,6 @@ class RecurringTransactionCreateRequestTest extends ValidatorTestBase {
         }
     }
 
-    /** {@code frequency} must be non-null and one of the recognized {@link Frequency} codes -- {@code "DAILY"} isn't a supported cadence. */
     @Nested
     @DisplayName("Field: frequency")
     class FrequencyValidationTests {
@@ -137,7 +132,6 @@ class RecurringTransactionCreateRequestTest extends ValidatorTestBase {
         }
     }
 
-    /** {@code lastDate} must be in the past -- it records the most recent occurrence actually observed, which can't be a future date. Not present on {@link RecurringTransactionUpdateRequestTest}: once set at creation it isn't user-editable. */
     @Nested
     @DisplayName("Field: lastDate")
     class LastDateValidationTests {
@@ -151,7 +145,6 @@ class RecurringTransactionCreateRequestTest extends ValidatorTestBase {
         }
     }
 
-    /** {@code nextDate} must be non-null; it may be in the past (PF-884: an overdue item's expected date has passed and must stay saveable). */
     @Nested
     @DisplayName("Field: nextDate")
     class NextDateValidationTests {
@@ -173,7 +166,6 @@ class RecurringTransactionCreateRequestTest extends ValidatorTestBase {
         }
     }
 
-    /** {@code merchantId} must be non-null and positive -- unlike a plain {@code Transaction}, a recurring transaction always requires a known merchant since it's matched/detected by merchant+amount+frequency. */
     @Nested
     @DisplayName("Field: merchantId")
     class MerchantIdValidationTests {

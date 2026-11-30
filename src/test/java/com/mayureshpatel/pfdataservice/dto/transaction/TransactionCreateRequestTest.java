@@ -12,7 +12,6 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Verifies {@link TransactionCreateRequest}'s jakarta bean-validation constraints pass on a fully valid request and fail correctly per-field, one {@code @Nested} class per field below. */
 @DisplayName("TransactionCreateRequest Validation Tests")
 class TransactionCreateRequestTest extends ValidatorTestBase {
 
@@ -35,7 +34,6 @@ class TransactionCreateRequestTest extends ValidatorTestBase {
         assertTrue(violations.isEmpty(), "Should have no violations");
     }
 
-    /** {@code accountId} must be non-null and positive. */
     @Nested
     @DisplayName("Field: accountId")
     class AccountIdValidationTests {
@@ -58,7 +56,6 @@ class TransactionCreateRequestTest extends ValidatorTestBase {
         }
     }
 
-    /** {@code categoryId} is optional (an import can arrive uncategorized) but must be positive when present. */
     @Nested
     @DisplayName("Field: categoryId")
     class CategoryIdValidationTests {
@@ -72,7 +69,6 @@ class TransactionCreateRequestTest extends ValidatorTestBase {
         }
     }
 
-    /** {@code amount} must be non-null and within +/-9999999999.99. Its null-check violation message ("Starting balance cannot be null.") is copy-pasted from {@code AccountCreateRequest}'s constraint message rather than written for a transaction amount -- cosmetic, but visible to any API caller that surfaces validation messages directly. */
     @Nested
     @DisplayName("Field: amount")
     class AmountValidationTests {
@@ -104,7 +100,6 @@ class TransactionCreateRequestTest extends ValidatorTestBase {
         }
     }
 
-    /** {@code transactionDate} must be non-null. */
     @Nested
     @DisplayName("Field: transactionDate")
     class TransactionDateValidationTests {
@@ -118,7 +113,6 @@ class TransactionCreateRequestTest extends ValidatorTestBase {
         }
     }
 
-    /** {@code description} must be non-blank and no more than 255 characters. */
     @Nested
     @DisplayName("Field: description")
     class DescriptionValidationTests {
@@ -141,7 +135,6 @@ class TransactionCreateRequestTest extends ValidatorTestBase {
         }
     }
 
-    /** {@code type} (the raw string later resolved to a {@code TransactionType}) must be non-blank and no more than 20 characters. */
     @Nested
     @DisplayName("Field: type")
     class TypeValidationTests {
@@ -164,7 +157,6 @@ class TransactionCreateRequestTest extends ValidatorTestBase {
         }
     }
 
-    /** {@code merchantId} is optional but must be positive when present. */
     @Nested
     @DisplayName("Field: merchantId")
     class MerchantIdValidationTests {

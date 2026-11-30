@@ -7,14 +7,17 @@
 - **Data Mapping:** Manually map objects; do **NOT** use mapper libraries (e.g., MapStruct). Use Lombok restrictively.
 
 ## Coding Standards & Documentation
-- **Formatting:** Standard Java 4-space indentation. No formatter plugin (Spotless, Checkstyle,
-  etc.) is configured in `pom.xml` — this states the existing convention, not a new enforcement
-  tool.
+- **Formatting:** Standard Java 4-space indentation. No formatter plugin (Spotless, etc.) is
+  configured in `pom.xml` — this states the existing convention, not an enforcement tool.
 - **API Design:** REST API endpoints must use **kebab-case plural nouns** (e.g., `/api/v1/bank-accounts`).
 - **Database Schema:** All tables and columns must use **snake_case**.
 - **Imports:** Always optimize imports and remove unused ones.
-- **Javadoc:** Provide complete Javadoc at both the **class** and **method** levels explaining the "what" and "why".
-- **In-Code Comments:** All in-code comments must be entirely in **lowercase**.
+- **No Comments:** Code contains no comments of any kind — no Javadoc, no `//` or `/* */`
+  comments. Express intent through names, small methods, and tests instead. The only exception is
+  a tool directive (`// language=SQL`, `// NOPMD`, `// noinspection`). Checkstyle
+  (`checkstyle.xml`, bound to the Maven `validate` phase) fails the build on any other comment.
+  Flyway migrations (`src/main/resources/db/migration`) are out of scope: an applied migration must
+  never be edited, since that changes its checksum.
 
 ## Error Handling & Logging
 - **Logging Strategy:** 
@@ -23,7 +26,8 @@
 
 ## Testing (Backend)
 - **Tools:** JUnit5, Mockito, Testcontainers, AssertJ.
-- **Structure:** Follow the AAA pattern with exact lowercase comments: `// arrange`, `// act`, `// assert & verify`.
+- **Structure:** Follow the AAA pattern, separating the arrange, act and assert sections with a
+  single blank line (no `// arrange` style comments).
 - **Quality:** PiTest (`pom.xml`) is opt-in: it's bound to the Maven `verify` phase only under the
   `mutation` profile, so a whole-codebase mutation run is `./mvnw clean verify -Pmutation`. A plain
   `./mvnw clean verify` — what `scripts/verify.sh` runs — does **not** run PiTest (it was moved out

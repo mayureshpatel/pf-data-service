@@ -36,12 +36,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * PF-922: undoing a create-and-apply against a real Postgres -- a clean undo of a category rule, a
- * merchant rule and both together, a row changed since being left alone, another user's rows and
- * rules being left alone, and an already-deleted rule not stopping the restore. PF-1007: a row the
- * restore update refuses after the Java check passed is reported as skipped, not restored.
- */
 @AutoConfigureMockMvc
 @Sql(statements = {
         "DELETE FROM category_rules WHERE user_id IN (940, 941);",
@@ -150,13 +144,10 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should restore the previous categories and delete the category rule")
     @WithCustomMockUser(id = USER_ID)
     void shouldUndoACategoryRule() throws Exception {
-        // arrange
         JsonNode applied = applyCategory(List.of(94011L, 94012L));
         assertThat(categoryOf(94011L)).isEqualTo(FAST_FOOD);
 
-        // act
         undo(applied, null)
-                // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(RESTORED).value(2))
                 .andExpect(jsonPath(SKIPPED_COUNT).value(0))
@@ -172,13 +163,10 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should leave a row that changed since the apply alone, and report it")
     @WithCustomMockUser(id = USER_ID)
     void shouldSkipARowChangedSince() throws Exception {
-        // arrange -- after the apply, the owner re-categorizes 94012 by hand
         JsonNode applied = applyCategory(List.of(94011L, 94012L));
         jdbcClient.sql("update transactions set category_id = 9401 where id = 94012").update();
 
-        // act
         undo(applied, null)
-                // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(RESTORED).value(1))
                 .andExpect(jsonPath(FIRST_SKIPPED).value(94012))
@@ -192,13 +180,10 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should still restore the rows when the rule was already deleted, and say so")
     @WithCustomMockUser(id = USER_ID)
     void shouldRestoreWhenTheRuleIsAlreadyGone() throws Exception {
-        // arrange
         JsonNode applied = applyCategory(List.of(94011L));
         categoryRuleRepository.deleteById(applied.get("ruleId").asLong(), USER_ID);
 
-        // act
         undo(applied, null)
-                // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(RESTORED).value(1))
                 .andExpect(jsonPath(CATEGORY_RULE_DELETED).value(false));
@@ -210,13 +195,10 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should restore previous merchants and delete the merchant rule")
     @WithCustomMockUser(id = USER_ID)
     void shouldUndoAMerchantRule() throws Exception {
-        // arrange
         JsonNode applied = applyMerchant(List.of(94011L, 94012L));
         assertThat(merchantOf(94012L)).isEqualTo(TACO_BELL);
 
-        // act
         undo(null, applied)
-                // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(RESTORED).value(2))
                 .andExpect(jsonPath(MERCHANT_RULE_DELETED).value(true))
@@ -231,13 +213,10 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should undo a category rule and a merchant rule together, counting each row once")
     @WithCustomMockUser(id = USER_ID)
     void shouldUndoBothKinds() throws Exception {
-        // arrange
         JsonNode category = applyCategory(List.of(94011L, 94012L));
         JsonNode merchant = applyMerchant(List.of(94011L, 94012L));
 
-        // act
         undo(category, merchant)
-                // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(RESTORED).value(2))
                 .andExpect(jsonPath(CATEGORY_RULE_DELETED).value(true))
@@ -253,14 +232,11 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should leave another user's transactions alone")
     @WithCustomMockUser(id = USER_ID)
     void shouldIgnoreAnotherUsersTransactions() throws Exception {
-        // arrange -- a hand-built result naming a transaction that belongs to user 941
         ObjectNode result = objectMapper.createObjectNode();
         result.put("ruleId", 1L).put("categoryId", FAST_FOOD);
         result.putArray(CHANGES).addObject().put("transactionId", 94014L).putNull("previousCategoryId");
 
-        // act
         undo(result, null)
-                // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(RESTORED).value(0))
                 .andExpect(jsonPath(FIRST_SKIPPED).value(94014));
@@ -272,16 +248,13 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should not delete another user's rule")
     @WithCustomMockUser(id = USER_ID)
     void shouldNotDeleteAnotherUsersRule() throws Exception {
-        // arrange -- user 941 has a merchant rule; user 940 names its id in an undo
         Long theirRule = merchantRuleService.createRule(941L,
                 MerchantRuleCreateRequest.builder().merchantId(THEIR_MERCHANT).keywords(List.of(KEYWORD)).build());
         ObjectNode result = objectMapper.createObjectNode();
         result.put("ruleId", theirRule).put("merchantId", THEIR_MERCHANT);
         result.putArray(CHANGES);
 
-        // act
         undo(null, result)
-                // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(MERCHANT_RULE_DELETED).value(false));
 
@@ -292,13 +265,10 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should not restore a merchant that belongs to another user (PF-990)")
     @WithCustomMockUser(id = USER_ID)
     void shouldNotRestoreAnotherUsersMerchant() throws Exception {
-        // arrange -- a real apply, then the undo body is edited to name user 941's merchant
         JsonNode applied = applyMerchant(List.of(94011L));
         ((ObjectNode) applied.get(CHANGES).get(0)).put("previousMerchantId", THEIR_MERCHANT);
 
-        // act
         undo(null, applied)
-                // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(RESTORED).value(0))
                 .andExpect(jsonPath(FIRST_SKIPPED).value(94011));
@@ -310,13 +280,10 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should not restore a category that belongs to another user (PF-990)")
     @WithCustomMockUser(id = USER_ID)
     void shouldNotRestoreAnotherUsersCategory() throws Exception {
-        // arrange -- a real apply, then the undo body is edited to name user 941's category
         JsonNode applied = applyCategory(List.of(94011L));
         ((ObjectNode) applied.get(CHANGES).get(0)).put("previousCategoryId", THEIR_CATEGORY);
 
-        // act
         undo(applied, null)
-                // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(RESTORED).value(0))
                 .andExpect(jsonPath(FIRST_SKIPPED).value(94011));
@@ -327,13 +294,10 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
     @Test
     @DisplayName("the restore query itself should refuse another user's merchant (PF-990)")
     void restoreMerchantShouldRefuseAnotherUsersMerchant() {
-        // arrange -- 94012 is moved to taco bell; the query is asked to put user 941's merchant on it
         jdbcClient.sql("update transactions set merchant_id = 9402 where id = 94012").update();
 
-        // act
         List<Long> updated = transactionRepository.restoreMerchant(USER_ID, TACO_BELL, THEIR_MERCHANT, List.of(94012L));
 
-        // assert & verify
         assertThat(updated).isEmpty();
         assertThat(merchantOf(94012L)).isEqualTo(TACO_BELL);
     }
@@ -341,13 +305,10 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
     @Test
     @DisplayName("the restore query itself should refuse another user's category (PF-990)")
     void restoreCategoryShouldRefuseAnotherUsersCategory() {
-        // arrange -- 94012 is moved to fast food; the query is asked to put user 941's category on it
         jdbcClient.sql("update transactions set category_id = 9402 where id = 94012").update();
 
-        // act
         List<Long> updated = transactionRepository.restoreCategory(USER_ID, FAST_FOOD, THEIR_CATEGORY, List.of(94012L));
 
-        // assert & verify
         assertThat(updated).isEmpty();
         assertThat(categoryOf(94012L)).isEqualTo(FAST_FOOD);
     }
@@ -355,14 +316,11 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
     @Test
     @DisplayName("the restore query should still put back the user's own merchant or none")
     void restoreMerchantShouldAcceptOwnMerchantOrNone() {
-        // arrange
         jdbcClient.sql("update transactions set merchant_id = 9402 where id in (94011, 94012)").update();
 
-        // act
         List<Long> toOwn = transactionRepository.restoreMerchant(USER_ID, TACO_BELL, OLD_MERCHANT, List.of(94012L));
         List<Long> toNone = transactionRepository.restoreMerchant(USER_ID, TACO_BELL, null, List.of(94011L));
 
-        // assert & verify
         assertThat(toOwn).containsExactly(94012L);
         assertThat(toNone).containsExactly(94011L);
         assertThat(merchantOf(94012L)).isEqualTo(OLD_MERCHANT);
@@ -373,7 +331,6 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should restore the valid change and skip only the forged one in the same body (PF-990)")
     @WithCustomMockUser(id = USER_ID)
     void shouldSkipOnlyTheForgedChange() throws Exception {
-        // arrange -- 94011 had no merchant and 94012 had the old merchant; only 94012's change is forged
         JsonNode applied = applyMerchant(List.of(94011L, 94012L));
         applied.get(CHANGES).forEach(change -> {
             if (FORGED_ROW.equals(change.get("transactionId").asLong())) {
@@ -381,9 +338,7 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
             }
         });
 
-        // act
         undo(null, applied)
-                // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(RESTORED).value(1))
                 .andExpect(jsonPath(SKIPPED_COUNT).value(1))
@@ -397,13 +352,10 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should skip a change whose previous merchant does not exist (PF-990)")
     @WithCustomMockUser(id = USER_ID)
     void shouldSkipAPreviousMerchantThatDoesNotExist() throws Exception {
-        // arrange
         JsonNode applied = applyMerchant(List.of(94011L));
         ((ObjectNode) applied.get(CHANGES).get(0)).put("previousMerchantId", 999_999L);
 
-        // act
         undo(null, applied)
-                // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(RESTORED).value(0))
                 .andExpect(jsonPath(FIRST_SKIPPED).value(94011));
@@ -415,18 +367,13 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should report a row changed between the check and the restore as skipped (PF-1007)")
     @WithCustomMockUser(id = USER_ID)
     void shouldSkipARowChangedBetweenTheCheckAndTheRestore() throws Exception {
-        // arrange -- the java check sees both rows on fast food; just before the update runs, the
-        // owner moves 94012 to groceries by hand, so the update's guard leaves it alone (groceries is
-        // neither the applied nor the previous category, so the row shows which one won)
         JsonNode applied = applyCategory(List.of(94011L, 94012L));
         doAnswer(invocation -> {
             jdbcClient.sql("update transactions set category_id = 9404 where id = 94012").update();
             return invocation.callRealMethod();
         }).when(transactionRepository).restoreCategory(anyLong(), anyLong(), any(), anyList());
 
-        // act
         undo(applied, null)
-                // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(RESTORED).value(1))
                 .andExpect(jsonPath(SKIPPED_COUNT).value(1))
@@ -440,17 +387,13 @@ class RuleApplicationUndoIntegrationTest extends BaseIntegrationTest {
     @DisplayName("should report a row whose previous merchant is deleted before the restore as skipped (PF-1007)")
     @WithCustomMockUser(id = USER_ID)
     void shouldSkipARowWhosePreviousMerchantIsDeletedBeforeTheRestore() throws Exception {
-        // arrange -- 94012's previous merchant passes the java ownership check, then is deleted
-        // just before the update runs, so the update's exists guard leaves the row alone
         JsonNode applied = applyMerchant(List.of(94011L, 94012L));
         doAnswer(invocation -> {
             jdbcClient.sql("delete from merchants where id = 9401").update();
             return invocation.callRealMethod();
         }).when(transactionRepository).restoreMerchant(anyLong(), anyLong(), any(), anyList());
 
-        // act
         undo(null, applied)
-                // assert & verify
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(RESTORED).value(1))
                 .andExpect(jsonPath(SKIPPED_COUNT).value(1))

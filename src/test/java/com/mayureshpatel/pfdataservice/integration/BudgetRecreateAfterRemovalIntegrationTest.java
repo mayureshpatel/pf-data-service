@@ -22,12 +22,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * PF-916: budgets are soft-deleted ({@code deleted_at}), so a removed budget must not block a new
- * one for the same category, month and year, while two live budgets for that key must still be
- * impossible. Runs against a real Postgres because the failure was the database's own unique key
- * covering soft-deleted rows, which a mocked repository can't observe.
- */
 @AutoConfigureMockMvc
 class BudgetRecreateAfterRemovalIntegrationTest extends BaseIntegrationTest {
 
@@ -41,14 +35,6 @@ class BudgetRecreateAfterRemovalIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
-    /**
-     * A create request for the given category in January 2026.
-     *
-     * @param userId     the signed-in user's id
-     * @param categoryId the category to budget
-     * @param amount     the budget amount
-     * @return the request body as json
-     */
     private static String createBody(long userId, long categoryId, String amount) {
         return """
                 {"userId": %d, "categoryId": %d, "amount": %s, "month": 1, "year": 2026}
@@ -64,16 +50,13 @@ class BudgetRecreateAfterRemovalIntegrationTest extends BaseIntegrationTest {
             "INSERT INTO budgets (id, user_id, category_id, amount, month, year) VALUES (9161, 916, 9161, 100.00, 1, 2026) ON CONFLICT DO NOTHING;"
     })
     void shouldRecreateBudgetAfterItWasRemoved() throws Exception {
-        // arrange -- remove the budget through the same endpoint the ui uses (soft delete)
         mockMvc.perform(delete(BUDGETS + "/9161").with(csrf()))
                 .andExpect(status().isNoContent());
 
-        // act
         mockMvc.perform(post(BUDGETS).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(createBody(916L, 9161L, "250.00")))
                 .andExpect(status().isCreated());
 
-        // assert & verify -- the removed row stays as history, the new one is the only live one
         assertThat(jdbcTemplate.queryForObject(COUNT_LIVE, Integer.class, 9161L)).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject(COUNT_ALL, Integer.class, 9161L)).isEqualTo(2);
         assertThat(jdbcTemplate.queryForObject(
@@ -90,14 +73,12 @@ class BudgetRecreateAfterRemovalIntegrationTest extends BaseIntegrationTest {
             "INSERT INTO budgets (id, user_id, category_id, amount, month, year) VALUES (9171, 917, 9171, 100.00, 1, 2026) ON CONFLICT DO NOTHING;"
     })
     void shouldRefuseSecondLiveBudget() throws Exception {
-        // act
         mockMvc.perform(post(BUDGETS).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(createBody(917L, 9171L, "250.00")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail")
                         .value("A budget already exists for this category in the specified month and year."));
 
-        // assert & verify
         assertThat(jdbcTemplate.queryForObject(COUNT_ALL, Integer.class, 9171L)).isEqualTo(1);
     }
 
@@ -110,9 +91,7 @@ class BudgetRecreateAfterRemovalIntegrationTest extends BaseIntegrationTest {
             "INSERT INTO budgets (id, user_id, category_id, amount, month, year) VALUES (9182, 918, 9181, 200.00, 1, 2026) ON CONFLICT DO NOTHING;"
     })
     void shouldAllowOnlyOneLiveBudgetPerKey() {
-        // arrange -- a removed and a live budget for the same key were both seeded above
 
-        // act & assert & verify -- a second live row for that key is refused by the index
         assertThatThrownBy(() -> jdbcTemplate.update(
                 "INSERT INTO budgets (user_id, category_id, amount, month, year) VALUES (918, 9181, 300.00, 1, 2026)"))
                 .isInstanceOf(DataIntegrityViolationException.class)

@@ -13,14 +13,6 @@ import java.io.StringWriter;
 
 import static org.mockito.Mockito.*;
 
-/**
- * Verifies {@code RateLimitingFilter}'s per-IP-per-endpoint token-bucket behavior against a real
- * (non-mocked) filter instance: requests under an endpoint's limit pass through, the next one over
- * it gets a 429, non-{@code /api/v1/auth/*} endpoints are never limited at all, {@code /register}
- * has its own independent, tighter bucket from {@code /authenticate} (exhausting one doesn't affect
- * the other), and the bucket key is derived from {@code getRemoteAddr()} -- an {@code
- * X-Forwarded-For} header is deliberately ignored, so spoofing it can't be used to dodge the limit.
- */
 class RateLimitingFilterTest {
 
     private static final String AUTH_URI = "/api/v1/auth/authenticate";
@@ -67,7 +59,6 @@ class RateLimitingFilterTest {
             filter.doFilterInternal(request, response, filterChain);
         }
         
-        // 11th request
         filter.doFilterInternal(request, response, filterChain);
 
         verify(filterChain, times(10)).doFilter(request, response);
@@ -97,21 +88,18 @@ class RateLimitingFilterTest {
         PrintWriter pw = new PrintWriter(sw);
         when(response.getWriter()).thenReturn(pw);
 
-        // exhaust /authenticate's 10/min bucket first
         when(request.getRequestURI()).thenReturn(AUTH_URI);
         for (int i = 0; i < 10; i++) {
             filter.doFilterInternal(request, response, filterChain);
         }
         verify(response, never()).setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
 
-        // /register from the same IP is still allowed -- independent bucket, not shared
         when(request.getRequestURI()).thenReturn("/api/v1/auth/register");
         for (int i = 0; i < 5; i++) {
             filter.doFilterInternal(request, response, filterChain);
         }
         verify(response, never()).setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
 
-        // register's bucket is tighter (5/min) -- the 6th request from the same IP is blocked
         filter.doFilterInternal(request, response, filterChain);
         verify(response).setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
     }
@@ -125,14 +113,12 @@ class RateLimitingFilterTest {
         PrintWriter pw = new PrintWriter(sw);
         when(response.getWriter()).thenReturn(pw);
 
-        // exhaust /authenticate's 10/min bucket
         when(request.getRequestURI()).thenReturn(AUTH_URI);
         for (int i = 0; i < 11; i++) {
             filter.doFilterInternal(request, response, filterChain);
         }
         verify(response, times(1)).setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
 
-        // /refresh is unaffected by it and allows 60 requests before blocking the 61st
         when(request.getRequestURI()).thenReturn("/api/v1/auth/refresh");
         for (int i = 0; i < RateLimitingFilter.MAX_REFRESH_REQUESTS_PER_MINUTE; i++) {
             filter.doFilterInternal(request, response, filterChain);
@@ -158,7 +144,6 @@ class RateLimitingFilterTest {
             filter.doFilterInternal(request, response, filterChain);
         }
         
-        // 11th request from same remote address but different X-Forwarded-For
         when(request.getHeader("X-Forwarded-For")).thenReturn("10.0.0.11");
         filter.doFilterInternal(request, response, filterChain);
 

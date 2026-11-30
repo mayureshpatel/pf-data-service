@@ -19,10 +19,6 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-/**
- * Unit tests for {@link AccountTypeController}.
- * Follows the Gold Standard for controller testing.
- */
 @DisplayName("AccountTypeController Unit Tests")
 @WithCustomMockUser(id = BaseControllerTest.USER_ID)
 class AccountTypeControllerTest extends BaseControllerTest {
@@ -30,7 +26,6 @@ class AccountTypeControllerTest extends BaseControllerTest {
     private static final String BASE_URL = "/api/v1/account-types";
     private static final String TYPE_CODE = "CHECKING";
 
-    /** {@code GET /api/v1/account-types} returns the active account types (or an empty list, not an error, when there are none); the unversioned {@code /api/account-types} path (PF-200) correctly 404s rather than resolving to the same handler. */
     @Nested
     @DisplayName("getAccountTypes")
     class GetAccountTypesTests {
@@ -38,7 +33,6 @@ class AccountTypeControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("GET should return list of active account types")
         void getAccountTypes_shouldReturnListOfAccountTypes() throws Exception {
-            // arrange
             AccountTypeDto type = AccountTypeDto.builder()
                     .code(TYPE_CODE)
                     .label("Checking Account")
@@ -51,7 +45,6 @@ class AccountTypeControllerTest extends BaseControllerTest {
 
             when(accountTypeService.getAllActiveAccountTypes()).thenReturn(List.of(type));
 
-            // act & assert & verify
             mockMvc.perform(get(BASE_URL))
                     .andExpect(status().isOk())
                     .andExpect(content().contentType(MediaType.APPLICATION_JSON))
@@ -67,7 +60,6 @@ class AccountTypeControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("GET should return 404 for the unversioned /api/account-types path (PF-200)")
         void getAccountTypes_unversionedPath_shouldReturn404() throws Exception {
-            // act & assert & verify
             mockMvc.perform(get("/api/account-types"))
                     .andExpect(status().isNotFound());
         }
@@ -75,10 +67,8 @@ class AccountTypeControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("GET should return empty list when no active account types exist")
         void getAccountTypes_shouldReturnEmptyList() throws Exception {
-            // arrange
             when(accountTypeService.getAllActiveAccountTypes()).thenReturn(Collections.emptyList());
 
-            // act & assert & verify
             mockMvc.perform(get(BASE_URL))
                     .andExpect(status().isOk())
                     .andExpect(content().contentType(MediaType.APPLICATION_JSON))
@@ -88,7 +78,6 @@ class AccountTypeControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code POST /api/v1/account-types} (ADMIN-only, per the class-level {@code @WithCustomMockUser} role override) creates a new account type and returns the affected-row count, and returns a 400 with field-level {@code validationErrors} when a required field like {@code code} is missing. */
     @Nested
     @DisplayName("createAccountType")
     @WithCustomMockUser(id = BaseControllerTest.USER_ID, roles = {"ADMIN"})
@@ -97,7 +86,6 @@ class AccountTypeControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("POST should create a new account type and return rows affected")
         void createAccountType_shouldCreateNewAccountType() throws Exception {
-            // arrange
             AccountTypeCreateRequest request = AccountTypeCreateRequest.builder()
                     .code("SAVINGS")
                     .label("Savings")
@@ -110,7 +98,6 @@ class AccountTypeControllerTest extends BaseControllerTest {
 
             when(accountTypeService.create(any(AccountTypeCreateRequest.class))).thenReturn(1);
 
-            // act & assert & verify
             mockMvc.perform(post(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -131,7 +118,6 @@ class AccountTypeControllerTest extends BaseControllerTest {
                     .isActive(true)
                     .build();
 
-            // act & assert & verify
             mockMvc.perform(post(BASE_URL)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -141,7 +127,6 @@ class AccountTypeControllerTest extends BaseControllerTest {
         }
     }
 
-    /** {@code DELETE /api/v1/account-types/{code}} (ADMIN-only) removes the account type and returns the affected-row count. */
     @Nested
     @DisplayName("deleteAccountType")
     @WithCustomMockUser(id = BaseControllerTest.USER_ID, roles = {"ADMIN"})
@@ -150,10 +135,8 @@ class AccountTypeControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("DELETE should remove the account type and return rows affected")
         void deleteAccountType_shouldDeleteAccountType() throws Exception {
-            // arrange
             when(accountTypeService.delete(TYPE_CODE)).thenReturn(1);
 
-            // act & assert & verify
             mockMvc.perform(delete("/api/v1/account-types/{code}", TYPE_CODE)
                             .with(csrf()))
                     .andExpect(status().isOk())
@@ -163,7 +146,6 @@ class AccountTypeControllerTest extends BaseControllerTest {
         }
     }
 
-    /** An unexpected exception from the service surfaces as a generic 500 via {@code GlobalExceptionHandler}'s catch-all. */
     @Nested
     @DisplayName("Error Handling")
     class ErrorHandlingTests {
@@ -171,11 +153,9 @@ class AccountTypeControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("GET should return 500 Internal Server Error when repository fails")
         void getAccountTypes_shouldReturn500WhenRepositoryFails() throws Exception {
-            // arrange
             when(accountTypeService.getAllActiveAccountTypes())
                     .thenThrow(new RuntimeException("Database error"));
 
-            // act & assert & verify
             mockMvc.perform(get(BASE_URL))
                     .andExpect(status().isInternalServerError())
                     .andExpect(jsonPath("$.title").value("Internal Server Error"))

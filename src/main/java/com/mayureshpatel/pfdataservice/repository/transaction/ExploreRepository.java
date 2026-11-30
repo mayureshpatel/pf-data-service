@@ -21,12 +21,6 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.List;
 
-/**
- * Aggregates a user's income and expense transactions by any grouping the Reports explorer offers
- * (category, merchant, account, tag, or a time bucket) under stacked filters. The SQL comes from
- * {@link ExploreQueryBuilder}; this class only binds the user, the window and the filter values.
- * Always scoped to the owning user and excludes soft-deleted rows, transfers and adjustments.
- */
 @Repository
 @RequiredArgsConstructor
 public class ExploreRepository {
@@ -37,28 +31,9 @@ public class ExploreRepository {
 
     private final JdbcClient jdbcClient;
 
-    /**
-     * One group of the aggregation.
-     *
-     * @param key          the group's id, a date for time buckets, or null for the "none" group
-     * @param label        the group's display name ("Uncategorized", "No merchant", "No tag" for null keys)
-     * @param income       the group's income total
-     * @param expense      the group's expense total
-     * @param incomeCount  the number of income transactions
-     * @param expenseCount the number of expense transactions
-     */
     public record ExploreRowData(String key, String label, BigDecimal income, BigDecimal expense, long incomeCount, long expenseCount) {
     }
 
-    /**
-     * Totals the user's income and expense per group.
-     *
-     * @param userId  the owning user's id
-     * @param groupBy how to group
-     * @param filter  the stacked filters
-     * @param window  the half-open UTC window to look at
-     * @return one row per group with activity, ordered by group key
-     */
     public List<ExploreRowData> findGroups(Long userId, ExploreGroupBy groupBy, ExploreFilter filter, DateWindow window) {
         BuiltQuery query = ExploreQueryBuilder.build(groupBy, filter);
         return jdbcClient.sql(query.sql())
@@ -70,14 +45,6 @@ public class ExploreRepository {
                 .list();
     }
 
-    /**
-     * Counts the transactions the explorer leaves out of the window: transfers and adjustments.
-     *
-     * @param userId the owning user's id
-     * @param filter the stacked filters
-     * @param window the half-open UTC window to look at
-     * @return how many transfer and adjustment transactions match
-     */
     public long countExcluded(Long userId, ExploreFilter filter, DateWindow window) {
         BuiltQuery query = ExploreQueryBuilder.buildExcludedCount(filter);
         return jdbcClient.sql(query.sql())
@@ -89,16 +56,6 @@ public class ExploreRepository {
                 .single();
     }
 
-    /**
-     * Pages through the transactions behind an explorer number, newest first.
-     *
-     * @param userId   the owning user's id
-     * @param filter   the stacked filters
-     * @param window   the half-open UTC window to look at
-     * @param types    the transaction types to include (income, expense)
-     * @param pageable the page to fetch
-     * @return the page of transactions with the total match count
-     */
     public Page<ExploreTransactionDto> findTransactions(Long userId, ExploreFilter filter, DateWindow window, List<String> types, Pageable pageable) {
         BuiltQuery count = ExploreQueryBuilder.buildTransactionCount(filter);
         long total = jdbcClient.sql(count.sql())
@@ -150,7 +107,6 @@ public class ExploreRepository {
                 rs.getLong("expense_count"));
     }
 
-    /** A time bucket's label column is the bucket expression itself, which would print as a raw timestamp. */
     private static boolean isTimeLabel(ResultSet rs) throws SQLException {
         Object label = rs.getObject("group_label");
         return label instanceof Timestamp || label instanceof java.sql.Date || label instanceof BigDecimal;

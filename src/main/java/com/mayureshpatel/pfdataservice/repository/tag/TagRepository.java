@@ -14,10 +14,6 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * JDBC-backed persistence for {@link Tag}, including the transaction-tag junction-table
- * operations moved here from {@code TransactionRepository} (PF-307).
- */
 @Repository("jdbcTagRepository")
 @RequiredArgsConstructor
 public class TagRepository implements JdbcRepository<Tag, Long> {
@@ -42,10 +38,6 @@ public class TagRepository implements JdbcRepository<Tag, Long> {
                 .optional();
     }
 
-    /**
-     * @param userId the owning user's id
-     * @return every tag the user has, alphabetical by name
-     */
     public List<Tag> findAllByUserId(Long userId) {
         return jdbcClient.sql(TagQueries.FIND_ALL_BY_USER_ID)
                 .param(SqlParams.USER_ID, userId)
@@ -53,15 +45,6 @@ public class TagRepository implements JdbcRepository<Tag, Long> {
                 .list();
     }
 
-    /**
-     * PF-307: renamed from {@code insert} -- {@code JdbcRepository<Tag, Long>.insert(T)} is
-     * {@code int}-returning, so a {@code Long}-returning override of the same name doesn't
-     * compile (return types aren't covariant between {@code int} and {@code Long}). Previously
-     * returned the row-count from {@code update(keyHolder)} while never reading the actual
-     * generated key back out of the holder, so every real caller of the discarded id would have
-     * gotten the wrong value (always {@code 1} on a successful single-row insert, not the real
-     * tag id) -- caught here before this method got a real caller, not after.
-     */
     public Long insertAndReturnId(Tag tag) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcClient.sql(TagQueries.INSERT)
@@ -72,10 +55,6 @@ public class TagRepository implements JdbcRepository<Tag, Long> {
         return keyHolder.getKey().longValue();
     }
 
-    /**
-     * PF-307: now ownership-scoped ({@code tag.getUserId()} flows into the query's
-     * {@code user_id} predicate) -- previously matched by id alone.
-     */
     @Override
     public int update(Tag tag) {
         return jdbcClient.sql(TagQueries.UPDATE)
@@ -106,12 +85,6 @@ public class TagRepository implements JdbcRepository<Tag, Long> {
                 .single();
     }
 
-    /**
-     * PF-307: the transaction_tags join-table operations below live here rather than on
-     * TransactionRepository -- they're tag-domain functionality (TagController is what exposes
-     * them), and the queries they use were previously dead code sitting unused on
-     * TransactionQueries.
-     */
     public List<Tag> findByTransactionId(Long transactionId) {
         return jdbcClient.sql(TagQueries.FIND_BY_TRANSACTION_ID)
                 .param("transactionId", transactionId)
@@ -119,11 +92,6 @@ public class TagRepository implements JdbcRepository<Tag, Long> {
                 .list();
     }
 
-    /**
-     * @param transactionId the transaction to tag
-     * @param tagId         the tag to assign
-     * @return the number of rows inserted (always 1 on success)
-     */
     public int insertTransactionTag(Long transactionId, Long tagId) {
         return jdbcClient.sql(TagQueries.INSERT_TRANSACTION_TAG)
                 .param("transactionId", transactionId)
@@ -131,14 +99,6 @@ public class TagRepository implements JdbcRepository<Tag, Long> {
                 .update();
     }
 
-    /**
-     * Removes one specific tag from one specific transaction -- not a bulk clear-all-tags
-     * operation.
-     *
-     * @param transactionId the tagged transaction
-     * @param tagId         the tag to remove
-     * @return the number of rows deleted (0 or 1)
-     */
     public int deleteTransactionTag(Long transactionId, Long tagId) {
         return jdbcClient.sql(TagQueries.DELETE_TRANSACTION_TAG)
                 .param("transactionId", transactionId)

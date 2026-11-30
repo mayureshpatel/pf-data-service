@@ -31,11 +31,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/**
- * Verifies {@link ImportMerchantResolver}'s PF-906 order (exact link, then highest-ranked matching
- * rule, then none), its per-row results, its constant query count, and the description keys it
- * uses, with a mocked {@link MerchantService} and repository and the real {@link RuleMatcher}.
- */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("ImportMerchantResolver Unit Tests")
 class ImportMerchantResolverTest {
@@ -75,14 +70,11 @@ class ImportMerchantResolverTest {
     @Test
     @DisplayName("resolveMerchants_linkAndRuleBothMatch_linkWins")
     void resolveMerchants_linkAndRuleBothMatch_linkWins() {
-        // arrange
         Merchant linked = merchant(7L, "Linked");
         when(merchantService.findMatchingMerchants(eq(USER_ID), anyCollection())).thenReturn(Map.of(KROGER_STORE, linked));
 
-        // act
         List<Merchant> result = resolver.resolveMerchants(USER_ID, List.of(row(KROGER_STORE, TEN)));
 
-        // assert & verify
         assertThat(result).containsExactly(linked);
         verify(merchantRuleRepository, never()).findByUserId(any());
     }
@@ -90,15 +82,12 @@ class ImportMerchantResolverTest {
     @Test
     @DisplayName("resolveMerchants_noLinkButRuleMatches_ruleMerchantFills")
     void resolveMerchants_noLinkButRuleMatches_ruleMerchantFills() {
-        // arrange
         Merchant ruleMerchant = merchant(8L, KROGER_NAME);
         when(merchantService.findMatchingMerchants(eq(USER_ID), anyCollection())).thenReturn(Map.of());
         when(merchantRuleRepository.findByUserId(USER_ID)).thenReturn(List.of(rule(1L, ruleMerchant, KROGER)));
 
-        // act
         List<Merchant> result = resolver.resolveMerchants(USER_ID, List.of(row(KROGER_STORE, TEN)));
 
-        // assert & verify
         assertThat(result).containsExactly(ruleMerchant);
         verify(merchantService, never()).recordDescriptionLink(any(), any(), any());
         verify(merchantService, never()).createMerchant(any(), any());
@@ -107,21 +96,17 @@ class ImportMerchantResolverTest {
     @Test
     @DisplayName("resolveMerchants_neitherLinkNorRule_resolvesToNone")
     void resolveMerchants_neitherLinkNorRule_resolvesToNone() {
-        // arrange
         when(merchantService.findMatchingMerchants(eq(USER_ID), anyCollection())).thenReturn(Map.of());
         when(merchantRuleRepository.findByUserId(USER_ID)).thenReturn(List.of(rule(1L, merchant(8L, KROGER_NAME), KROGER)));
 
-        // act
         List<Merchant> result = resolver.resolveMerchants(USER_ID, List.of(row("SHELL OIL", TEN)));
 
-        // assert & verify
         assertThat(result).hasSize(1).containsOnlyNulls();
     }
 
     @Test
     @DisplayName("resolveMerchants_amountRangeRules_pickPerRowForTheSameDescription")
     void resolveMerchants_amountRangeRules_pickPerRowForTheSameDescription() {
-        // arrange
         Merchant small = merchant(8L, "Kroger Fuel");
         Merchant large = merchant(9L, "Kroger Grocery");
         MerchantRule smallRule = rule(1L, small, KROGER).toBuilder().maxAmount(new BigDecimal("30")).build();
@@ -129,35 +114,28 @@ class ImportMerchantResolverTest {
         when(merchantService.findMatchingMerchants(eq(USER_ID), anyCollection())).thenReturn(Map.of());
         when(merchantRuleRepository.findByUserId(USER_ID)).thenReturn(List.of(smallRule, largeRule));
 
-        // act
         List<Merchant> result = resolver.resolveMerchants(USER_ID,
                 List.of(row(KROGER_STORE, "-12.00"), row(KROGER_STORE, "-120.00")));
 
-        // assert & verify
         assertThat(result).containsExactly(small, large);
     }
 
     @Test
     @DisplayName("resolveMerchants_severalMatchingRules_firstInRankOrderWins")
     void resolveMerchants_severalMatchingRules_firstInRankOrderWins() {
-        // arrange
         Merchant best = merchant(8L, "Best");
         Merchant other = merchant(9L, "Other");
         when(merchantService.findMatchingMerchants(eq(USER_ID), anyCollection())).thenReturn(Map.of());
-        // the repository returns rules already in rank order, so the first match wins
         when(merchantRuleRepository.findByUserId(USER_ID)).thenReturn(List.of(rule(1L, best, KROGER), rule(2L, other, KROGER)));
 
-        // act
         List<Merchant> result = resolver.resolveMerchants(USER_ID, List.of(row(KROGER_STORE, TEN)));
 
-        // assert & verify
         assertThat(result).containsExactly(best);
     }
 
     @Test
     @DisplayName("resolveMerchants_ruleWithoutResolvableMerchant_isSkippedForTheNextRule")
     void resolveMerchants_ruleWithoutResolvableMerchant_isSkippedForTheNextRule() {
-        // arrange
         Merchant fallback = merchant(9L, "Fallback");
         when(merchantService.findMatchingMerchants(eq(USER_ID), anyCollection())).thenReturn(Map.of());
         when(merchantRuleRepository.findByUserId(USER_ID)).thenReturn(List.of(
@@ -165,40 +143,32 @@ class ImportMerchantResolverTest {
                 rule(2L, Merchant.builder().name("no id").build(), KROGER),
                 rule(3L, fallback, KROGER)));
 
-        // act
         List<Merchant> result = resolver.resolveMerchants(USER_ID, List.of(row(KROGER_STORE, TEN)));
 
-        // assert & verify
         assertThat(result).containsExactly(fallback);
     }
 
     @Test
     @DisplayName("resolveMerchantIds_legacyPath_usesTheSameLinkThenRuleOrder")
     void resolveMerchantIds_legacyPath_usesTheSameLinkThenRuleOrder() {
-        // arrange
         when(merchantService.findMatchingMerchantIds(eq(USER_ID), any())).thenReturn(Map.of("LINKED SHOP", 7L));
         when(merchantRuleRepository.findByUserId(USER_ID)).thenReturn(List.of(rule(1L, merchant(8L, KROGER_NAME), KROGER)));
 
-        // act
         List<Long> result = resolver.resolveMerchantIds(USER_ID,
                 List.of(row("LINKED SHOP", FIVE), row(KROGER_STORE, FIVE), row("SHELL OIL", FIVE)));
 
-        // assert & verify
         assertThat(result).containsExactly(7L, 8L, null);
     }
 
     @Test
     @DisplayName("resolve_largeInput_issuesAConstantNumberOfLookups")
     void resolve_largeInput_issuesAConstantNumberOfLookups() {
-        // arrange
         when(merchantService.findMatchingMerchants(eq(USER_ID), anyCollection())).thenReturn(Map.of());
         when(merchantRuleRepository.findByUserId(USER_ID)).thenReturn(List.of(rule(1L, merchant(8L, KROGER_NAME), KROGER)));
         List<ImportRow> rows = IntStream.range(0, 5000).mapToObj(i -> row(KROGER + " #" + i, FIVE)).toList();
 
-        // act
         List<Merchant> result = resolver.resolveMerchants(USER_ID, rows);
 
-        // assert & verify
         assertThat(result).hasSize(5000).doesNotContainNull();
         verify(merchantService, times(1)).findMatchingMerchants(eq(USER_ID), anyCollection());
         verify(merchantRuleRepository, times(1)).findByUserId(USER_ID);
@@ -207,18 +177,13 @@ class ImportMerchantResolverTest {
     @Test
     @DisplayName("resolve_linkAndRuleKeys_linksGetRawDescriptionsAndRulesMatchTheRawDescription")
     void resolve_linkAndRuleKeys_linksGetRawDescriptionsAndRulesMatchTheRawDescription() {
-        // arrange
-        // raw text with odd case and spacing: the service folds it for links, so the resolver must
-        // pass it through untouched, and the rule matcher sees the same raw text (substring, case-insensitive)
         String raw = "  Kroger   #123  ";
         Merchant ruleMerchant = merchant(8L, KROGER_NAME);
         when(merchantService.findMatchingMerchantIds(eq(USER_ID), any())).thenReturn(Map.of());
         when(merchantRuleRepository.findByUserId(USER_ID)).thenReturn(List.of(rule(1L, ruleMerchant, "kroger   #123")));
 
-        // act
         List<Long> result = resolver.resolveMerchantIds(USER_ID, List.of(row(raw, FIVE)));
 
-        // assert & verify
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> sent = ArgumentCaptor.forClass(List.class);
         verify(merchantService).findMatchingMerchantIds(eq(USER_ID), sent.capture());
@@ -229,9 +194,6 @@ class ImportMerchantResolverTest {
     @Test
     @DisplayName("resolve_linkKeyedByFoldedDescription_stillMatchesTheRowThroughTheRawKey")
     void resolve_linkKeyedByFoldedDescription_stillMatchesTheRowThroughTheRawKey() {
-        // arrange
-        // MerchantService returns links keyed by the RAW description it was given (it folds
-        // internally), so a row with odd case and spacing still finds its link by raw text
         String raw = "Starbucks   #1";
         List<String> rawKeys = new ArrayList<>();
         when(merchantService.findMatchingMerchantIds(eq(USER_ID), any())).thenAnswer(invocation -> {
@@ -240,10 +202,8 @@ class ImportMerchantResolverTest {
             return Map.of(raw, 3L);
         });
 
-        // act
         List<Long> result = resolver.resolveMerchantIds(USER_ID, List.of(row(raw, FIVE)));
 
-        // assert & verify
         assertThat(rawKeys).containsExactly(raw);
         assertThat(result).containsExactly(3L);
         verifyNoInteractions(merchantRuleRepository);
@@ -252,10 +212,8 @@ class ImportMerchantResolverTest {
     @Test
     @DisplayName("resolve_emptyRows_issuesNoLookups")
     void resolve_emptyRows_issuesNoLookups() {
-        // act
         List<Merchant> result = resolver.resolveMerchants(USER_ID, List.of());
 
-        // assert & verify
         assertThat(result).isEmpty();
         verifyNoInteractions(merchantService, merchantRuleRepository);
     }

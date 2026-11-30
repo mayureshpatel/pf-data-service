@@ -20,22 +20,9 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.stream.Stream;
 
-/**
- * Fallback parser for banks without a dedicated implementation. Rather than fixed header names,
- * it fuzzy-matches common header name variants (e.g. "Trans Date", "Transaction Date", "Date" all
- * resolve to the date column) via {@link #identifyColumns}, and supports either a single signed
- * amount column or separate debit/credit columns. A row that parses to a zero amount is stored as
- * a real {@code $0.00} transaction (PF-822) -- every other parser in this codebase
- * ({@link StandardCsvParser}, {@link CapitalOneCsvParser}, {@link DiscoverCsvParser},
- * {@link SynovusCsvParser}) already does this via {@link TransactionParser}'s own
- * {@code configureTransactionTypeAndAmount}/{@code configureCreditCardTransactionTypeAndAmount}
- * default methods, which have no zero-amount special case at all; this parser used to be the one
- * exception, silently skipping such rows as presumed pending/auth-hold artifacts.
- */
 @Component
 public class UniversalCsvParser implements TransactionParser {
 
-    // common date formats to try
     private static final List<DateTimeFormatter> DATE_FORMATS = List.of(
             DateTimeFormatter.ofPattern("M/d/yyyy"),
             DateTimeFormatter.ofPattern("MM/dd/yyyy"),
@@ -44,20 +31,11 @@ public class UniversalCsvParser implements TransactionParser {
             DateTimeFormatter.ofPattern("dd/MM/yyyy")
     );
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public BankName getBankName() {
         return BankName.UNIVERSAL;
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * @throws com.mayureshpatel.pfdataservice.exception.CsvParsingException if any row fails to
-     *                                                                       parse, or if required columns can't be identified
-     */
     @Override
     public Stream<Transaction> parse(Long accountId, InputStream inputStream) {
         BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
@@ -78,9 +56,6 @@ public class UniversalCsvParser implements TransactionParser {
         }
     }
 
-    /**
-     * Just parses the header to find columns (PF-809: extracted from {@link #parse}).
-     */
     private CSVParser openHeaderParser(BufferedReader reader) throws java.io.IOException {
         return CSVFormat.DEFAULT.builder()
                 .setHeader()
@@ -91,11 +66,6 @@ public class UniversalCsvParser implements TransactionParser {
                 .parse(reader);
     }
 
-    /**
-     * A parsed file's successfully-mapped transactions alongside any per-row errors (PF-809:
-     * extracted from {@link #parse}) -- collected together rather than thrown immediately, so a
-     * malformed row doesn't prevent every other row's error from also being reported.
-     */
     private record ParseOutcome(List<Transaction> transactions, List<String> errors) {
     }
 
@@ -117,13 +87,6 @@ public class UniversalCsvParser implements TransactionParser {
         return new ParseOutcome(transactions, errors);
     }
 
-    /**
-     * Parses a single CSV record into a Transaction object.
-     *
-     * @param record  CSV record to parse
-     * @param mapping Column mapping configuration
-     * @return Parsed Transaction object
-     */
     private Transaction parseRecord(CSVRecord record, UniversalCsvColumnDetector.ColumnMapping mapping) {
         LocalDate localDate = parseDate(record.get(mapping.dateCol()));
         if (localDate == null) return null;
@@ -142,11 +105,6 @@ public class UniversalCsvParser implements TransactionParser {
                 .build();
     }
 
-    /**
-     * The post date column, independent of the main transaction date (PF-809: extracted from
-     * {@link #parseRecord}) -- {@code null} when there's no distinct post-date column, or its own
-     * value doesn't parse.
-     */
     private OffsetDateTime resolvePostDate(CSVRecord record, UniversalCsvColumnDetector.ColumnMapping mapping) {
         if (mapping.postDateCol() == null || mapping.postDateCol().equals(mapping.dateCol())) {
             return null;
@@ -158,12 +116,6 @@ public class UniversalCsvParser implements TransactionParser {
     private record AmountResult(BigDecimal amount, TransactionType type) {
     }
 
-    /**
-     * Resolves the signed amount and its implied {@link TransactionType} from whichever
-     * amount-column strategy this file uses (PF-809: extracted from {@link #parseRecord}) --
-     * a single signed amount column, or separate debit/credit columns, matching
-     * {@link UniversalCsvColumnDetector}'s own validation that at least one of these is present.
-     */
     private AmountResult resolveAmountAndType(CSVRecord record, UniversalCsvColumnDetector.ColumnMapping mapping) {
         if (mapping.debitCol() != null && mapping.creditCol() != null) {
             BigDecimal debit = parseAmount(record.get(mapping.debitCol()));
@@ -190,26 +142,13 @@ public class UniversalCsvParser implements TransactionParser {
         return new AmountResult(BigDecimal.ZERO, TransactionType.EXPENSE);
     }
 
-    /**
-     * Parses a transaction amount string into a {@link BigDecimal} object.
-     * <p>
-     * package-private rather than private: the null-vs-blank branches below can't both be reached
-     * through {@link #parse}, since a missing CSV field always arrives here as "" (never a literal
-     * null), and {@code CSVFormat}'s own {@code setTrim(true)} strips real whitespace before this
-     * method ever sees it. Direct unit tests are the only way to exercise both independently.
-     *
-     * @param amountStr the amount string to parse
-     * @return the parsed BigDecimal amount or BigDecimal.ZERO if parsing fails
-     */
     BigDecimal parseAmount(String amountStr) {
         if (amountStr == null || amountStr.isBlank()) {
             return BigDecimal.ZERO;
         }
 
-        // remove currency symbols, commas
         String clean = amountStr.replace("$", "").replace(",", "").trim();
 
-        // handle parenthesis for negative: (100.00) -> -100.00
         if (clean.startsWith("(") && clean.endsWith(")")) {
             clean = "-" + clean.substring(1, clean.length() - 1);
         }
@@ -221,20 +160,12 @@ public class UniversalCsvParser implements TransactionParser {
         }
     }
 
-    /**
-     * Parses a date string into a {@link LocalDate} object using multiple date formats.
-     *
-     * @param dateStr the date string to parse
-     * @return the parsed LocalDate or null if parsing fails
-     * @throws IllegalArgumentException if no valid date format is found
-     */
     private LocalDate parseDate(String dateStr) {
         if (dateStr == null || dateStr.isBlank()) return null;
         for (DateTimeFormatter formatter : DATE_FORMATS) {
             try {
                 return LocalDate.parse(dateStr, formatter);
             } catch (DateTimeParseException ignored) {
-                // try next formatter
             }
         }
         throw new IllegalArgumentException("Unknown date format: " + dateStr);

@@ -180,25 +180,9 @@
          used downstream, rather than a parallel controller-only type. Back to its normal
          blocking priority. -->
 
-    <!-- pf-data-service/CLAUDE.md: "Provide complete Javadoc at both the class and method
-         levels." CommentRequired is the one documentation rule that maps to an actual stated
-         convention; the rest of this category (comment sizing/formatting) doesn't correspond to
-         anything this project has actually decided, so it's excluded rather than imported
-         wholesale. -->
-    <rule ref="category/java/documentation.xml">
-        <exclude name="CommentRequired"/>
-        <exclude name="CommentSize"/>
-    </rule>
-    <!-- [PF-807]: the 780-finding backlog (class/enum/interface and public method/constructor
-         Javadoc) was fully backfilled with real "what and why" documentation, so this is back to
-         its normal blocking priority. Fields stay out of scope, a separate pre-existing decision
-         this ticket didn't touch, since this codebase's fields are generally self-explanatory and
-         a blanket per-field Javadoc requirement wouldn't add real value. -->
-    <rule ref="category/java/documentation.xml/CommentRequired">
-        <properties>
-            <property name="fieldCommentRequirement" value="Ignored"/>
-        </properties>
-    </rule>
+    <!-- category/java/documentation.xml is deliberately not imported: code carries no comments
+         (Checkstyle, checkstyle.xml), so every rule in it (CommentRequired,
+         UncommentedEmptyMethodBody, UncommentedEmptyConstructor, ...) contradicts that policy. -->
 
     <rule ref="category/java/security.xml"/>
 

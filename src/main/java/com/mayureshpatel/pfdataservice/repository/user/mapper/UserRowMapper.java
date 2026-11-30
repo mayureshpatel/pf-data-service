@@ -10,11 +10,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Set;
 
-/**
- * Maps a JDBC {@link ResultSet} row to a {@link User}, following the same
- * prefix/{@code hasColumn}-guarded convention as
- * {@link com.mayureshpatel.pfdataservice.repository.account.mapper.AccountRowMapper}.
- */
 @Component
 public class UserRowMapper extends JdbcMapperUtils implements RowMapper<User> {
 
@@ -23,14 +18,6 @@ public class UserRowMapper extends JdbcMapperUtils implements RowMapper<User> {
         return mapRow(rs, "");
     }
 
-    /**
-     * Maps a ResultSet row to a User object with a custom prefix.
-     *
-     * @param rs     ResultSet containing the row data
-     * @param prefix Prefix to use for column names
-     * @return User object populated with data from the ResultSet
-     * @throws SQLException if there is an error accessing the ResultSet
-     */
     public static User mapRow(ResultSet rs, String prefix) throws SQLException {
         String safePrefix = normalizePrefix(prefix);
         Set<String> availableColumns = getAvailableColumns(rs);

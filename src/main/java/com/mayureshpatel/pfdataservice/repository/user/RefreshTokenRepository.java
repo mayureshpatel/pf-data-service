@@ -14,11 +14,6 @@ import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * JDBC-backed persistence for {@link RefreshToken} (PF-899). Timestamps are always passed in by the
- * caller (the service's injected clock) rather than taken from the database, so expiry rules stay
- * testable with a fixed clock.
- */
 @Repository
 @RequiredArgsConstructor
 public class RefreshTokenRepository {
@@ -30,13 +25,6 @@ public class RefreshTokenRepository {
     private final JdbcClient jdbcClient;
     private final RefreshTokenRowMapper rowMapper;
 
-    /**
-     * Stores a new token; {@code created_at} and {@code last_used_at} are both set to {@code now}.
-     *
-     * @param token the token to store (its id, timestamps other than expiries, and revoked time are ignored)
-     * @param now   the creation time
-     * @return the generated id
-     */
     public long insert(RefreshToken token, OffsetDateTime now) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcClient.sql(RefreshTokenQueries.INSERT)
@@ -55,10 +43,6 @@ public class RefreshTokenRepository {
         return ((Number) keys.get("id")).longValue();
     }
 
-    /**
-     * @param tokenHash the hex SHA-256 of the raw token
-     * @return the token row, including revoked and expired ones, if the hash is known
-     */
     public Optional<RefreshToken> findByTokenHash(String tokenHash) {
         return jdbcClient.sql(RefreshTokenQueries.FIND_BY_TOKEN_HASH)
                 .param(PARAM_TOKEN_HASH, tokenHash)
@@ -66,14 +50,6 @@ public class RefreshTokenRepository {
                 .optional();
     }
 
-    /**
-     * Records a use of the token and slides its idle expiry.
-     *
-     * @param id            the token id
-     * @param now           the time of use
-     * @param idleExpiresAt the new idle expiry
-     * @return the number of rows updated (0 or 1)
-     */
     public int touch(long id, OffsetDateTime now, OffsetDateTime idleExpiresAt) {
         return jdbcClient.sql(RefreshTokenQueries.TOUCH)
                 .param("id", id)
@@ -82,13 +58,6 @@ public class RefreshTokenRepository {
                 .update();
     }
 
-    /**
-     * Revokes one token if it is not already revoked (idempotent; the first revoke time is kept).
-     *
-     * @param tokenHash the hex SHA-256 of the raw token
-     * @param now       the revoke time
-     * @return the number of rows revoked (0 or 1)
-     */
     public int revokeByTokenHash(String tokenHash, OffsetDateTime now) {
         return jdbcClient.sql(RefreshTokenQueries.REVOKE_BY_TOKEN_HASH)
                 .param(PARAM_TOKEN_HASH, tokenHash)
@@ -96,13 +65,6 @@ public class RefreshTokenRepository {
                 .update();
     }
 
-    /**
-     * Revokes every not-yet-revoked token of a user.
-     *
-     * @param userId the user id
-     * @param now    the revoke time
-     * @return the number of rows revoked
-     */
     public int revokeAllByUserId(Long userId, OffsetDateTime now) {
         return jdbcClient.sql(RefreshTokenQueries.REVOKE_ALL_BY_USER_ID)
                 .param(SqlParams.USER_ID, userId)
@@ -110,12 +72,6 @@ public class RefreshTokenRepository {
                 .update();
     }
 
-    /**
-     * Deletes tokens that were revoked, or whose idle or absolute expiry passed, before the cutoff.
-     *
-     * @param cutoff the moment before which a revoke or expiry must have happened
-     * @return the number of rows deleted
-     */
     public int deleteExpiredOrRevokedBefore(OffsetDateTime cutoff) {
         return jdbcClient.sql(RefreshTokenQueries.DELETE_EXPIRED_OR_REVOKED_BEFORE)
                 .param("cutoff", cutoff)

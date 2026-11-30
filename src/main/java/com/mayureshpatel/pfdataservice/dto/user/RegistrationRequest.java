@@ -8,11 +8,6 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.ToString;
 
-/**
- * The request payload for registering a new user account. Beyond the standard
- * username/email/password fields, includes a {@link #website} honeypot field for basic bot
- * rejection -- see its own field-level doc for how that works.
- */
 @Getter
 @Builder(toBuilder = true)
 @ToString
@@ -34,11 +29,5 @@ public class RegistrationRequest {
     @ToString.Exclude
     private final String password;
 
-    /**
-     * Honeypot field. Rendered off-screen on the real registration form, where no human ever
-     * sees or fills it -- a value here means the caller is an unsophisticated bot rather than a
-     * real user, and the request is silently rejected. Not a validation-annotated field on
-     * purpose: a real user must never be able to trigger a message about it.
-     */
     private final String website;
 }

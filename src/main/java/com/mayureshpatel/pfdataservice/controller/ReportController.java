@@ -28,10 +28,6 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.LocalDate;
 import java.util.List;
 
-/**
- * Report-oriented views over a user's data, distinct from {@link DashboardController}'s
- * current-period aggregates: the explorer (PF-886) and the net worth breakdown (PF-887).
- */
 @Tag(name = "Reports", description = "Report-oriented views over the authenticated user's data")
 @RestController
 @RequestMapping("/api/v1/reports")
@@ -42,14 +38,6 @@ public class ReportController {
     private final NetWorthService netWorthService;
     private final ExploreToday exploreToday;
 
-    /**
-     * Returns the Reports net worth view in one response: month-end assets, debts and net worth, the rows by
-     * account type or account, the cards' figures, what moved net worth, and an optional comparison.
-     *
-     * @param userDetails the authenticated user
-     * @param request     the range, grouping, filters and comparison, bound by name (all optional)
-     * @return the whole view
-     */
     @Operation(summary = "Net worth breakdown", description = "Month-end assets, debts and net worth by account type or account, what moved net worth, and an optional comparison")
     @ApiResponse(responseCode = "200", description = "Breakdown returned")
     @ApiResponse(responseCode = "400", description = "The range is reversed, the account type is unknown, or the month is outside the range")
@@ -64,14 +52,6 @@ public class ReportController {
                 request.compareOrDefault(), request.asOf(), today));
     }
 
-    /**
-     * Runs the Reports explorer: one measure over one grouping, under stacked filters, optionally compared
-     * with an equivalent earlier period. See {@link ExploreRequest} for the parameters.
-     *
-     * @param userDetails the authenticated user
-     * @param request     the explorer parameters, bound by name
-     * @return the groups, totals and comparison
-     */
     @Operation(summary = "Explore spending and income", description = "Any measure by any grouping under stacked filters, with an optional comparison period; transfers and adjustments are excluded")
     @ApiResponse(responseCode = "200", description = "Explorer result returned")
     @ApiResponse(responseCode = "400", description = "The measure cannot be grouped that way (net and savings rate group by time only), the range is out of bounds, or today is not within a day of the server's date")
@@ -85,14 +65,6 @@ public class ReportController {
                 exploreToday.resolve(request.today())));
     }
 
-    /**
-     * Returns the explorer's trend: the chosen measure per day, week or month across the period, with the
-     * comparison period's buckets lined up by position when a comparison is on.
-     *
-     * @param userDetails the authenticated user
-     * @param request     the period, measure and filters, bound by name
-     * @return the current and comparison buckets
-     */
     @Operation(summary = "Explore trend", description = "The chosen measure per day, week or month across the period, under the same filters as the explorer")
     @ApiResponse(responseCode = "200", description = "Trend returned")
     @ApiResponse(responseCode = "400", description = "The range is out of bounds or spans too many buckets, or today is not within a day of the server's date")
@@ -105,15 +77,6 @@ public class ReportController {
                 request.compareOrDefault(), request.toFilter(), exploreToday.resolve(request.today())));
     }
 
-    /**
-     * Pages through the transactions behind an explorer number, newest first: the last step of a drill-down.
-     *
-     * @param userDetails the authenticated user
-     * @param request     the period, measure and filters, bound by name
-     * @param page        the zero-based page
-     * @param size        the page size (capped at 100)
-     * @return the page of transactions
-     */
     @Operation(summary = "Explore transactions", description = "The transactions behind an explorer number, newest first, under the same filters")
     @ApiResponse(responseCode = "200", description = "Transactions returned")
     @ApiResponse(responseCode = "400", description = "The range is out of bounds, or today is not within a day of the server's date")

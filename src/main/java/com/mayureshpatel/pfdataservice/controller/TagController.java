@@ -17,11 +17,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-/**
- * User-defined labels that can be attached to transactions, independent of category. Rules are
- * matched by (user_id, name) uniqueness at the schema level; this controller enforces ownership
- * on every operation.
- */
 @Tag(name = "Tags", description = "User-defined transaction labels: CRUD and transaction assignment")
 @RestController
 @RequestMapping("/api/v1/tags")
@@ -30,12 +25,6 @@ public class TagController {
 
     private final TagService tagService;
 
-    /**
-     * Returns the authenticated user's tags.
-     *
-     * @param userDetails the authenticated user
-     * @return the user's tags
-     */
     @Operation(summary = "List tags", description = "Returns the authenticated user's tags")
     @ApiResponse(responseCode = "200", description = "Tags returned (possibly empty)")
     @GetMapping
@@ -43,13 +32,6 @@ public class TagController {
         return ResponseEntity.ok(tagService.getTags(userDetails.getId()));
     }
 
-    /**
-     * Creates a new tag.
-     *
-     * @param userDetails the authenticated user
-     * @param request     the tag to create
-     * @return the new tag's generated id
-     */
     @Operation(summary = "Create a tag", description = "Creates a new tag for the authenticated user")
     @ApiResponse(responseCode = "200", description = "Tag created, id returned")
     @PostMapping
@@ -59,14 +41,6 @@ public class TagController {
         return ResponseEntity.ok(tagService.createTag(userDetails.getId(), request));
     }
 
-    /**
-     * Renames/recolors an existing tag. Ownership-guarded: the tag's own id doesn't prove the
-     * caller owns it, so this is checked separately from authentication.
-     *
-     * @param userDetails the authenticated user
-     * @param request     the tag to update, including its id
-     * @return the number of rows affected
-     */
     @Operation(summary = "Update a tag", description = "Renames/recolors a tag owned by the authenticated user")
     @ApiResponse(responseCode = "200", description = "Tag updated")
     @ApiResponse(responseCode = "403", description = "Forbidden -- the authenticated user does not own this tag")
@@ -78,13 +52,6 @@ public class TagController {
         return ResponseEntity.ok(tagService.updateTag(userDetails.getId(), request));
     }
 
-    /**
-     * Deletes a tag by id. Ownership-guarded the same way as {@link #updateTag}.
-     *
-     * @param userDetails the authenticated user
-     * @param id          the tag id to delete
-     * @return 204 once deleted
-     */
     @Operation(summary = "Delete a tag", description = "Deletes a tag owned by the authenticated user")
     @ApiResponse(responseCode = "204", description = "Tag deleted")
     @ApiResponse(responseCode = "403", description = "Forbidden -- the authenticated user does not own this tag")
@@ -97,14 +64,6 @@ public class TagController {
         return ResponseEntity.noContent().build();
     }
 
-    /**
-     * Assigns a tag to a transaction. Both must be owned by the caller.
-     *
-     * @param userDetails   the authenticated user
-     * @param tagId         the tag to assign
-     * @param transactionId the transaction to assign it to
-     * @return 204 once assigned
-     */
     @Operation(summary = "Assign a tag to a transaction", description = "Attaches a tag the caller owns to a transaction the caller owns")
     @ApiResponse(responseCode = "204", description = "Tag assigned")
     @ApiResponse(responseCode = "403", description = "Forbidden -- the authenticated user does not own the tag and/or the transaction")
@@ -118,15 +77,6 @@ public class TagController {
         return ResponseEntity.noContent().build();
     }
 
-    /**
-     * Removes a tag from a transaction. Both must be owned by the caller, same as
-     * {@link #assignToTransaction}.
-     *
-     * @param userDetails   the authenticated user
-     * @param tagId         the tag to remove
-     * @param transactionId the transaction to remove it from
-     * @return 204 once removed
-     */
     @Operation(summary = "Remove a tag from a transaction", description = "Detaches a tag the caller owns from a transaction the caller owns")
     @ApiResponse(responseCode = "204", description = "Tag removed")
     @ApiResponse(responseCode = "403", description = "Forbidden -- the authenticated user does not own the tag and/or the transaction")
