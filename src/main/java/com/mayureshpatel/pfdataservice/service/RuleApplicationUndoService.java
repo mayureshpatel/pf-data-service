@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -43,6 +44,10 @@ import java.util.stream.Collectors;
  * <p>The previous category or merchant comes from the request too, so it is trusted only when it is
  * none or one of the user's own (PF-990); a row whose previous value is someone else's, or no longer
  * exists, is skipped and reported like a row changed since.
+ *
+ * <p>The counts come from what the restore updates actually changed (PF-1007): a row that passes the
+ * check here but is refused by the update's own guards, because it changed or its previous value was
+ * deleted in between, is reported as skipped rather than restored.
  */
 @Service
 @RequiredArgsConstructor
@@ -87,13 +92,12 @@ public class RuleApplicationUndoService {
                     && transaction.getCategory().getId().equals(result.categoryId());
             if (untouchedSince && restorable(change.previousCategoryId(), ownedPrevious)) {
                 idsByPreviousCategory.computeIfAbsent(change.previousCategoryId(), key -> new ArrayList<>()).add(change.transactionId());
-                restored.add(change.transactionId());
             } else {
                 skipped.add(change.transactionId());
             }
         }
         idsByPreviousCategory.forEach((previous, ids) ->
-                transactionRepository.restoreCategory(userId, result.categoryId(), previous, ids));
+                sortByOutcome(ids, transactionRepository.restoreCategory(userId, result.categoryId(), previous, ids), restored, skipped));
         return deleteOwnedCategoryRule(userId, result.ruleId());
     }
 
@@ -110,14 +114,30 @@ public class RuleApplicationUndoService {
                     && transaction.getMerchant().getId().equals(result.merchantId());
             if (untouchedSince && restorable(change.previousMerchantId(), ownedPrevious)) {
                 idsByPreviousMerchant.computeIfAbsent(change.previousMerchantId(), key -> new ArrayList<>()).add(change.transactionId());
-                restored.add(change.transactionId());
             } else {
                 skipped.add(change.transactionId());
             }
         }
         idsByPreviousMerchant.forEach((previous, ids) ->
-                transactionRepository.restoreMerchant(userId, result.merchantId(), previous, ids));
+                sortByOutcome(ids, transactionRepository.restoreMerchant(userId, result.merchantId(), previous, ids), restored, skipped));
         return deleteOwnedMerchantRule(userId, result.ruleId());
+    }
+
+    /**
+     * Sorts the rows a restore update was asked to change by what it really did (PF-1007): the java
+     * check runs on a snapshot, so the update's own guards can still refuse a row that changed, or
+     * whose previous value was deleted, in between. Only the ids the update returned count as restored.
+     *
+     * @param planned  the ids the update was asked to restore
+     * @param updated  the ids it actually restored
+     * @param restored collects the restored ids
+     * @param skipped  collects the planned ids the update left alone
+     */
+    private static void sortByOutcome(List<Long> planned, List<Long> updated, Set<Long> restored, Set<Long> skipped) {
+        Set<Long> done = new HashSet<>(updated);
+        for (Long id : planned) {
+            (done.contains(id) ? restored : skipped).add(id);
+        }
     }
 
     /**

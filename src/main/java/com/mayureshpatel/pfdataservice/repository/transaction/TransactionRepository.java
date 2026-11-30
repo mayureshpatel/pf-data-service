@@ -175,15 +175,17 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
      * @param appliedCategoryId  the category the apply set, which a row must still have
      * @param previousCategoryId the category to put back, null for none
      * @param transactionIds     the transactions to restore; must not be empty
-     * @return the number of rows actually restored
+     * @return the ids of the rows actually restored; a row the guards refused, for example one changed
+     *         since the caller checked it, is absent (PF-1007)
      */
-    public int restoreCategory(Long userId, Long appliedCategoryId, Long previousCategoryId, List<Long> transactionIds) {
+    public List<Long> restoreCategory(Long userId, Long appliedCategoryId, Long previousCategoryId, List<Long> transactionIds) {
         return jdbcClient.sql(TransactionQueries.RESTORE_CATEGORY)
                 .param(SqlParams.USER_ID, userId)
                 .param(PARAM_APPLIED_ID, appliedCategoryId)
                 .param(PARAM_PREVIOUS_ID, previousCategoryId)
                 .param(PARAM_IDS, transactionIds)
-                .update();
+                .query(Long.class)
+                .list();
     }
 
     /**
@@ -195,15 +197,17 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
      * @param appliedMerchantId  the merchant the apply set, which a row must still have
      * @param previousMerchantId the merchant to put back, null for none
      * @param transactionIds     the transactions to restore; must not be empty
-     * @return the number of rows actually restored
+     * @return the ids of the rows actually restored; a row the guards refused, for example one changed
+     *         since the caller checked it, is absent (PF-1007)
      */
-    public int restoreMerchant(Long userId, Long appliedMerchantId, Long previousMerchantId, List<Long> transactionIds) {
+    public List<Long> restoreMerchant(Long userId, Long appliedMerchantId, Long previousMerchantId, List<Long> transactionIds) {
         return jdbcClient.sql(TransactionQueries.RESTORE_MERCHANT)
                 .param(SqlParams.USER_ID, userId)
                 .param(PARAM_APPLIED_ID, appliedMerchantId)
                 .param(PARAM_PREVIOUS_ID, previousMerchantId)
                 .param(PARAM_IDS, transactionIds)
-                .update();
+                .query(Long.class)
+                .list();
     }
 
     /**
