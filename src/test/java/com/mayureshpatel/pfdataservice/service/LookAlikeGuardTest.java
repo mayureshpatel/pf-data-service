@@ -16,6 +16,8 @@ class LookAlikeGuardTest {
     private static final Merchant KROGER = Merchant.builder().id(1L).name("Kroger").build();
     private static final Merchant FUEL_CENTER = Merchant.builder().id(2L).name("Kroger Fuel Center").build();
     private static final Merchant WALMART = Merchant.builder().id(3L).name("Walmart").build();
+    private static final Merchant AMAZON = Merchant.builder().id(4L).name("Amazon").build();
+    private static final String KROGER_WORD = "KROGER";
     private static final String STORE_431 = "KROGER #431 DAYTON OH";
     private static final String FUEL_1 = "KROGER FUEL CTR #1 DAYTON OH";
 
@@ -36,7 +38,7 @@ class LookAlikeGuardTest {
         assertThat(warning.words()).containsExactly("FUEL", "CTR");
         assertThat(warning.descriptions()).containsExactly(FUEL_1, "KROGER FUEL CTR #2 KETTERING OH");
         assertThat(warning.merchants()).extracting(MerchantDto::name).containsExactly("Kroger Fuel Center");
-        assertThat(warning.nextToGroup()).isEqualTo("KROGER");
+        assertThat(warning.nextToGroup()).isEqualTo(KROGER_WORD);
     }
 
     @Test
@@ -55,13 +57,12 @@ class LookAlikeGuardTest {
     @Test
     @DisplayName("should not warn about extra words that no merchant or selected group claims")
     void shouldNotWarnAboutUnclaimedWords() {
-        Merchant amazon = Merchant.builder().id(4L).name("Amazon").build();
         Merchant payments = Merchant.builder().id(5L).name("Payments Co").build();
 
         List<LookAlikeWarningDto> marketplace = LookAlikeGuard.check(
                 KROGER, List.of(KROGER, WALMART), List.of("KROGER MARKETPLACE #12 DAYTON OH"));
         List<LookAlikeWarningDto> weakerRival = LookAlikeGuard.check(
-                amazon, List.of(amazon, payments), List.of("AMAZON MKTPLACE PMTS"));
+                AMAZON, List.of(AMAZON, payments), List.of("AMAZON MKTPLACE PMTS"));
 
         assertThat(marketplace).isEmpty();
         assertThat(weakerRival).isEmpty();
@@ -78,7 +79,7 @@ class LookAlikeGuardTest {
         assertThat(warnings).singleElement().satisfies(warning -> {
             assertThat(warning.words()).containsExactly("FUEL", "CTR");
             assertThat(warning.merchants()).isEmpty();
-            assertThat(warning.nextToGroup()).isEqualTo("KROGER");
+            assertThat(warning.nextToGroup()).isEqualTo(KROGER_WORD);
         });
         assertThat(fuelAlone).isEmpty();
     }
@@ -91,7 +92,7 @@ class LookAlikeGuardTest {
         List<LookAlikeWarningDto> warnings = LookAlikeGuard.check(FUEL_CENTER, List.of(KROGER, FUEL_CENTER), descriptions);
 
         assertThat(warnings).singleElement().satisfies(warning -> {
-            assertThat(warning.groupName()).isEqualTo("KROGER");
+            assertThat(warning.groupName()).isEqualTo(KROGER_WORD);
             assertThat(warning.words()).isEmpty();
             assertThat(warning.missingWords()).containsExactly("FUEL", "CENTER");
             assertThat(warning.merchants()).extracting(MerchantDto::name).containsExactly("Kroger");
@@ -102,14 +103,13 @@ class LookAlikeGuardTest {
     @Test
     @DisplayName("should not warn about words only the merchant has when no other merchant fits better")
     void shouldNotWarnAboutMissingWordsWithoutRival() {
-        Merchant amazon = Merchant.builder().id(4L).name("Amazon").build();
         Merchant prime = Merchant.builder().id(7L).name("Amazon Prime Video").build();
 
         List<LookAlikeWarningDto> alone = LookAlikeGuard.check(FUEL_CENTER, List.of(FUEL_CENTER, WALMART), List.of(STORE_431));
         List<LookAlikeWarningDto> shortForm = LookAlikeGuard.check(
                 prime, List.of(prime, KROGER), List.of("AMAZON PRIME*2K4 AMZN.COM/BILL"));
         List<LookAlikeWarningDto> withFitting = LookAlikeGuard.check(
-                prime, List.of(prime, amazon), List.of("PRIME VIDEO*AB12"));
+                prime, List.of(prime, AMAZON), List.of("PRIME VIDEO*AB12"));
 
         assertThat(alone).isEmpty();
         assertThat(shortForm).isEmpty();
@@ -130,5 +130,71 @@ class LookAlikeGuardTest {
         assertThat(warnings).extracting(LookAlikeWarningDto::groupName).containsExactly("KROGER FUEL CTR", "KROGER PHARMACY");
         assertThat(warnings.get(1).merchants()).extracting(MerchantDto::name).containsExactly("Kroger Pharmacy");
         assertThat(warnings.get(1).nextToGroup()).isNull();
+    }
+
+    @Test
+    @DisplayName("should not treat a short word or one that keeps vowels as an abbreviation of a rival's word")
+    void shouldNotTreatLooseAbbreviationsAsRivals() {
+        Merchant lawncare = Merchant.builder().id(10L).name("Gibson Lawncare").build();
+        Merchant cheesecake = Merchant.builder().id(11L).name("Cheesecake Factory").build();
+        Merchant delta = Merchant.builder().id(12L).name("Delta Airlines").build();
+        Merchant chipotle = Merchant.builder().id(13L).name("Chipotle").build();
+
+        List<LookAlikeWarningDto> check = LookAlikeGuard.check(
+                lawncare, List.of(lawncare, cheesecake), List.of("Check (Inclearing)"));
+        List<LookAlikeWarningDto> flight = LookAlikeGuard.check(delta, List.of(delta, chipotle), List.of("COT*FLT"));
+        List<LookAlikeWarningDto> shortForm = LookAlikeGuard.check(
+                WALMART, List.of(WALMART, AMAZON), List.of("AMZN MKTP US*2K4"));
+
+        assertThat(check).isEmpty();
+        assertThat(flight).isEmpty();
+        assertThat(shortForm).singleElement().satisfies(warning -> {
+            assertThat(warning.words()).containsExactly("AMZN");
+            assertThat(warning.merchants()).extracting(MerchantDto::name).containsExactly("Amazon");
+        });
+    }
+
+    @Test
+    @DisplayName("should not treat a rival's word as fitting when it is only the start of a longer or a short description word")
+    void shouldNotTreatWordStartsAsRivals() {
+        Merchant state = Merchant.builder().id(20L).name("United States Department of State").build();
+        Merchant boarding = Merchant.builder().id(21L).name("Boarding Pass Coffee").build();
+        Merchant parking = Merchant.builder().id(22L).name("Peak Parking").build();
+        Merchant columbia = Merchant.builder().id(23L).name("Columbia").build();
+
+        List<LookAlikeWarningDto> passport = LookAlikeGuard.check(
+                state, List.of(state, boarding), List.of("ONLINE PASSPORT FEES"));
+        List<LookAlikeWarningDto> dotCom = LookAlikeGuard.check(
+                parking, List.of(parking, columbia), List.of("PEAKPARKING.COM"));
+
+        assertThat(passport).isEmpty();
+        assertThat(dotCom).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should ignore filler words and words that follow the first word in three or more merchant names")
+    void shouldIgnoreFillerAndCommonWords() {
+        Merchant refund = Merchant.builder().id(30L).name("Georgia State Tax Refund").build();
+        Merchant drivers = Merchant.builder().id(31L).name("Georgia Department of Driver Services").build();
+        Merchant vehicles = Merchant.builder().id(32L).name("Georgia Department of Motor Vehicles").build();
+        Merchant resources = Merchant.builder().id(33L).name("Georgia Department of Natural Resources").build();
+        Merchant pie = Merchant.builder().id(34L).name("2 Guys and a Pie").build();
+        Merchant spice = Merchant.builder().id(35L).name("Slice and Spice").build();
+        List<Merchant> merchants = List.of(refund, drivers, vehicles, resources);
+
+        List<LookAlikeWarningDto> revenue = LookAlikeGuard.check(refund, merchants, List.of("GA Department of Revenue"));
+        List<LookAlikeWarningDto> pizzeria = LookAlikeGuard.check(
+                pie, List.of(pie, spice), List.of("SLICE*GUYSAPIEPIZZERIA"));
+        List<LookAlikeWarningDto> family = LookAlikeGuard.check(
+                WALMART, List.of(WALMART, KROGER, FUEL_CENTER, Merchant.builder().id(36L).name("Kroger Pharmacy").build()),
+                List.of(STORE_431));
+
+        assertThat(revenue).isEmpty();
+        assertThat(pizzeria).singleElement().satisfies(warning -> {
+            assertThat(warning.words()).containsExactly("SLICE");
+            assertThat(warning.missingWords()).containsExactly("PIE");
+        });
+        assertThat(family).singleElement().satisfies(warning ->
+                assertThat(warning.words()).containsExactly(KROGER_WORD));
     }
 }
