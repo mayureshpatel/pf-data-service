@@ -3,6 +3,7 @@ package com.mayureshpatel.pfdataservice.service.parser;
 import com.mayureshpatel.pfdataservice.domain.bank.BankName;
 import com.mayureshpatel.pfdataservice.domain.transaction.Transaction;
 import com.mayureshpatel.pfdataservice.domain.transaction.TransactionType;
+import com.mayureshpatel.pfdataservice.exception.CsvParsingException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -219,6 +220,86 @@ class DiscoverCsvParserTest {
                 assertThat(first.getType()).isEqualTo(TransactionType.EXPENSE);
                 assertThat(first.getAmount()).isEqualByComparingTo(new BigDecimal("70.03"));
             }
+        }
+    }
+
+    @Nested
+    @DisplayName("parse() — Capital One–era format")
+    class CapitalOneEraFormatTests {
+
+        private static final String NEW_HEADER =
+                "Transaction Date,Posted Date,Card No.,Description,Category,Debit,Credit\n";
+
+        @Test
+        @DisplayName("should parse every row of a post-acquisition Discover export (PF-1019)")
+        void parse_capitalOneEraExampleCsv_parsesAllRecords() throws Exception {
+            try (InputStream csvStream = getClass().getResourceAsStream("/parser/discover-capital-one-example.csv")) {
+                assertThat(csvStream).isNotNull();
+
+                List<Transaction> result;
+                try (Stream<Transaction> stream = parser.parse(ACCOUNT_ID, csvStream)) {
+                    result = stream.toList();
+                }
+
+                assertThat(result).hasSize(6);
+                Transaction first = result.get(0);
+                assertThat(first.getDescription()).isEqualTo("KROGER FUEL CTR #1672");
+                assertThat(first.getType()).isEqualTo(TransactionType.EXPENSE);
+                assertThat(first.getAmount()).isEqualByComparingTo(new BigDecimal("49.00"));
+                assertThat(first.getTransactionDate())
+                        .isEqualTo(OffsetDateTime.of(2026, 10, 30, 0, 0, 0, 0, ZoneOffset.UTC));
+                Transaction payment = result.get(5);
+                assertThat(payment.getDescription()).isEqualTo("INTERNET PAYMENT - THANKYOU");
+                assertThat(payment.getType()).isEqualTo(TransactionType.INCOME);
+                assertThat(payment.getAmount()).isEqualByComparingTo(new BigDecimal("1118.35"));
+            }
+        }
+
+        @Test
+        @DisplayName("should parse a debit row under the Transaction Date header as EXPENSE (PF-1019)")
+        void parse_transactionDateHeaderDebitRow_returnsExpense() {
+            String csv = NEW_HEADER +
+                    "2026-10-21,2026-10-22,0000,PEACHTREE IMMEDIATE CARE,Health Care,492.26,\n";
+
+            List<Transaction> result;
+            try (Stream<Transaction> stream = parser.parse(ACCOUNT_ID, toStream(csv))) {
+                result = stream.toList();
+            }
+
+            assertThat(result).hasSize(1);
+            Transaction t = result.get(0);
+            assertThat(t.getType()).isEqualTo(TransactionType.EXPENSE);
+            assertThat(t.getAmount()).isEqualByComparingTo(new BigDecimal("492.26"));
+            assertThat(t.getTransactionDate())
+                    .isEqualTo(OffsetDateTime.of(2026, 10, 21, 0, 0, 0, 0, ZoneOffset.UTC));
+        }
+
+        @Test
+        @DisplayName("should prefer Trans. Date when a file has both date headers (PF-1019)")
+        void parse_bothDateHeaders_usesTransDate() {
+            String csv = "Trans. Date,Transaction Date,Description,Amount\n" +
+                    "1/5/2025,1/9/2025,Coffee,5.00\n";
+
+            List<Transaction> result;
+            try (Stream<Transaction> stream = parser.parse(ACCOUNT_ID, toStream(csv))) {
+                result = stream.toList();
+            }
+
+            assertThat(result).hasSize(1);
+            assertThat(result.get(0).getTransactionDate())
+                    .isEqualTo(OffsetDateTime.of(2025, 1, 5, 0, 0, 0, 0, ZoneOffset.UTC));
+        }
+
+        @Test
+        @DisplayName("should fail with a clear error when no known date column is present (PF-1019)")
+        void parse_noKnownDateColumn_throwsCsvParsingException() {
+            String csv = "Date,Description,Amount\n" +
+                    "1/15/2025,Coffee,5.00\n";
+
+            assertThatThrownBy(() -> parser.parse(ACCOUNT_ID, toStream(csv)))
+                    .isInstanceOf(CsvParsingException.class)
+                    .hasMessageContaining("Trans. Date")
+                    .hasMessageContaining("Transaction Date");
         }
     }
 
