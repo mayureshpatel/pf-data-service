@@ -84,13 +84,36 @@ class LookAlikeGuardTest {
     }
 
     @Test
-    @DisplayName("should not warn when the merchant's name has words the descriptions lack (only extra description words count)")
-    void shouldNotWarnAboutWordsOnlyTheMerchantHas() {
+    @DisplayName("should warn when the descriptions lack words of the merchant's name and another merchant fits them better")
+    void shouldWarnAboutMissingWordsWhenRivalFitsBetter() {
         List<String> descriptions = List.of(STORE_431);
 
         List<LookAlikeWarningDto> warnings = LookAlikeGuard.check(FUEL_CENTER, List.of(KROGER, FUEL_CENTER), descriptions);
 
-        assertThat(warnings).isEmpty();
+        assertThat(warnings).singleElement().satisfies(warning -> {
+            assertThat(warning.groupName()).isEqualTo("KROGER");
+            assertThat(warning.words()).isEmpty();
+            assertThat(warning.missingWords()).containsExactly("FUEL", "CENTER");
+            assertThat(warning.merchants()).extracting(MerchantDto::name).containsExactly("Kroger");
+            assertThat(warning.nextToGroup()).isNull();
+        });
+    }
+
+    @Test
+    @DisplayName("should not warn about words only the merchant has when no other merchant fits better")
+    void shouldNotWarnAboutMissingWordsWithoutRival() {
+        Merchant amazon = Merchant.builder().id(4L).name("Amazon").build();
+        Merchant prime = Merchant.builder().id(7L).name("Amazon Prime Video").build();
+
+        List<LookAlikeWarningDto> alone = LookAlikeGuard.check(FUEL_CENTER, List.of(FUEL_CENTER, WALMART), List.of(STORE_431));
+        List<LookAlikeWarningDto> shortForm = LookAlikeGuard.check(
+                prime, List.of(prime, KROGER), List.of("AMAZON PRIME*2K4 AMZN.COM/BILL"));
+        List<LookAlikeWarningDto> withFitting = LookAlikeGuard.check(
+                prime, List.of(prime, amazon), List.of("PRIME VIDEO*AB12"));
+
+        assertThat(alone).isEmpty();
+        assertThat(shortForm).isEmpty();
+        assertThat(withFitting).isEmpty();
     }
 
     @Test
