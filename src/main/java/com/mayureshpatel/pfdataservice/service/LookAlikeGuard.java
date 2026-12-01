@@ -24,12 +24,13 @@ public final class LookAlikeGuard {
     private static final int MIN_WORD_LENGTH = 3;
     private static final int MIN_CLAIM_LENGTH = 4;
     private static final int COMMON_WORD_MERCHANTS = 3;
+    private static final int SINGLE_WORD = 1;
     private static final Set<String> FILLER_WORDS = Set.of("and", "the", "for", "inc", "llc");
     private static final String VOWELS = "aeiou";
 
     public static List<LookAlikeWarningDto> check(Merchant target, List<Merchant> merchants, List<String> descriptions) {
         Map<String, List<String>> byKey = groupByKey(descriptions);
-        Set<String> ignored = ignoredWords(merchants);
+        Ignored ignored = ignoredWords(merchants);
         List<String> targetWords = MerchantNameSimilarity.words(target.getName());
         List<Named> others = merchants.stream()
                 .filter(merchant -> !Objects.equals(merchant.getId(), target.getId()))
@@ -60,20 +61,33 @@ public final class LookAlikeGuard {
         return byKey;
     }
 
-    private static Set<String> ignoredWords(List<Merchant> merchants) {
-        Map<String, Integer> counts = new HashMap<>();
+    private static Ignored ignoredWords(List<Merchant> merchants) {
+        Map<String, Integer> following = new HashMap<>();
+        Map<String, Integer> leading = new HashMap<>();
+        Set<String> wholeNames = new HashSet<>();
         for (Merchant merchant : merchants) {
             List<String> words = MerchantNameSimilarity.words(merchant.getName());
-            new HashSet<>(words.subList(Math.min(1, words.size()), words.size()))
-                    .forEach(word -> counts.merge(word, 1, Integer::sum));
+            if (words.isEmpty()) {
+                continue;
+            }
+            leading.merge(words.get(0), 1, Integer::sum);
+            if (words.size() == SINGLE_WORD) {
+                wholeNames.add(words.get(0));
+            }
+            new HashSet<>(words.subList(1, words.size())).forEach(word -> following.merge(word, 1, Integer::sum));
         }
         Set<String> ignored = new HashSet<>(FILLER_WORDS);
-        counts.forEach((word, count) -> {
+        following.forEach((word, count) -> {
             if (count >= COMMON_WORD_MERCHANTS) {
                 ignored.add(word);
             }
         });
-        return ignored;
+        leading.forEach((word, count) -> {
+            if (count >= COMMON_WORD_MERCHANTS && !wholeNames.contains(word)) {
+                ignored.add(word);
+            }
+        });
+        return new Ignored(ignored);
     }
 
     private static LookAlikeWarningDto warningFor(String key, Map<String, List<String>> byKey, Context context) {
@@ -110,7 +124,7 @@ public final class LookAlikeGuard {
                 nextTo == null ? null : DescriptionGroupKeys.displayName(byKey.get(nextTo).get(0)));
     }
 
-    private static List<String> unmatched(List<String> words, List<String> against, Set<String> ignored) {
+    private static List<String> unmatched(List<String> words, List<String> against, Ignored ignored) {
         return words.stream()
                 .filter(word -> word.length() >= MIN_WORD_LENGTH && !ignored.contains(word))
                 .filter(word -> against.stream().noneMatch(other -> MerchantNameSimilarity.fits(word, other)))
@@ -148,7 +162,15 @@ public final class LookAlikeGuard {
                 .toList();
     }
 
-    private record Context(List<String> targetWords, Merchant target, List<Named> others, Set<String> ignored) {
+    private record Context(List<String> targetWords, Merchant target, List<Named> others, Ignored ignored) {
+    }
+
+    private record Ignored(Set<String> words) {
+
+        boolean contains(String word) {
+            return words.contains(word) || word.length() >= MIN_CLAIM_LENGTH
+                    && words.stream().anyMatch(common -> common.length() > word.length() && common.startsWith(word));
+        }
     }
 
     private record Named(Merchant merchant, List<String> words) {

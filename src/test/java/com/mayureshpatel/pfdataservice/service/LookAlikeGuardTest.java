@@ -197,4 +197,32 @@ class LookAlikeGuardTest {
         assertThat(family).singleElement().satisfies(warning ->
                 assertThat(warning.words()).containsExactly(KROGER_WORD));
     }
+
+    @Test
+    @DisplayName("should ignore a first word shared by three or more merchant names when no merchant has it as its whole name")
+    void shouldIgnorePlaceWords() {
+        Merchant amorino = Merchant.builder().id(40L).name("Amorino").build();
+        Merchant provisions = Merchant.builder().id(41L).name("Roswell Provisions").build();
+        Merchant cityWalk = Merchant.builder().id(42L).name("Roswell City Walk").build();
+        Merchant miniMart = Merchant.builder().id(43L).name("Roswell Mini Mart").build();
+
+        List<LookAlikeWarningDto> gelato = LookAlikeGuard.check(
+                amorino, List.of(amorino, provisions, cityWalk, miniMart), List.of("PP*ROSWELL GELATO LLC COLLEYVILLE"));
+
+        assertThat(gelato).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should ignore a cut-off word that starts an ignored common word")
+    void shouldIgnoreCutOffCommonWords() {
+        Merchant refund = Merchant.builder().id(50L).name("Georgia State Tax Refund").build();
+        Merchant drivers = Merchant.builder().id(51L).name("Georgia Department of Driver Services").build();
+        Merchant vehicles = Merchant.builder().id(52L).name("Georgia Department of Motor Vehicles").build();
+        Merchant resources = Merchant.builder().id(53L).name("Georgia Department of Natural Resources").build();
+
+        List<LookAlikeWarningDto> cutOff = LookAlikeGuard.check(
+                refund, List.of(refund, drivers, vehicles, resources), List.of("Georgia Departme"));
+
+        assertThat(cutOff).isEmpty();
+    }
 }
