@@ -31,7 +31,9 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -159,6 +161,21 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
 
     public List<Transaction> findCandidatesByDescriptionKeywords(Long userId, List<String> keywords) {
         List<String> patterns = toLikePatterns(keywords);
+        if (patterns.size() <= MAX_CANDIDATE_KEYWORDS) {
+            return findCandidatesByPatterns(userId, patterns);
+        }
+        Map<Long, Transaction> byId = new LinkedHashMap<>();
+        for (int from = 0; from < patterns.size(); from += MAX_CANDIDATE_KEYWORDS) {
+            List<String> chunk = patterns.subList(from, Math.min(from + MAX_CANDIDATE_KEYWORDS, patterns.size()));
+            findCandidatesByPatterns(userId, chunk).forEach(transaction -> byId.putIfAbsent(transaction.getId(), transaction));
+        }
+        return byId.values().stream()
+                .sorted(Comparator.comparing(Transaction::getTransactionDate,
+                        Comparator.nullsLast(Comparator.<OffsetDateTime>reverseOrder())))
+                .toList();
+    }
+
+    private List<Transaction> findCandidatesByPatterns(Long userId, List<String> patterns) {
         if (patterns.isEmpty()) {
             return List.of();
         }
@@ -177,11 +194,11 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
         }
         return keywords.stream()
                 .filter(k -> k != null && !k.isBlank())
-                .limit(MAX_CANDIDATE_KEYWORDS)
                 .map(k -> "%" + k.toLowerCase(Locale.ROOT)
                         .replace("\\", "\\\\")
                         .replace("%", "\\%")
                         .replace("_", "\\_") + "%")
+                .distinct()
                 .toList();
     }
 

@@ -308,7 +308,7 @@ class MerchantRuleServiceTest {
             when(matchCounter.count(List.of(own), ledger)).thenReturn(Map.of(RULE_ID, new MerchantRuleMatchCounter.Counts(2, 9)));
             MerchantRuleOverlapDto loss = new MerchantRuleOverlapDto(MerchantRuleOverlapOutcome.OTHER_WINS,
                     MerchantRuleOverlapReason.LONGER_KEYWORDS, 77L, "Kroger Fuel Center", null, 1, 3, List.of("OLD FUEL"));
-            when(matchPreviewService.losses(USER_ID, List.of(own, other), own)).thenReturn(List.of(loss));
+            when(matchPreviewService.losses(USER_ID, List.of(own, other), List.of(own))).thenReturn(Map.of(RULE_ID, List.of(loss)));
 
             List<MerchantRuleDto> result = service.getRulesForMerchant(USER_ID, MERCHANT_ID);
 

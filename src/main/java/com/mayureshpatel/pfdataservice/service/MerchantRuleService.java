@@ -9,6 +9,7 @@ import com.mayureshpatel.pfdataservice.domain.user.User;
 import com.mayureshpatel.pfdataservice.dto.merchant.AppliedMerchantChangeDto;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleApplyRequest;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleApplyResultDto;
+import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleOverlapDto;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleApplyRule;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleCreateRequest;
 import com.mayureshpatel.pfdataservice.dto.merchant.MerchantRuleDto;
@@ -27,8 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
@@ -65,11 +64,10 @@ public class MerchantRuleService {
         if (rules.isEmpty()) {
             return List.of();
         }
-        Map<Long, MerchantRule> byId = rules.stream()
-                .collect(Collectors.toMap(MerchantRule::getId, Function.identity()));
+        Map<Long, List<MerchantRuleOverlapDto>> losses = matchPreviewService.losses(userId, allRules, rules);
         return withCounts(userId, rules)
                 .map(dto -> dto.toBuilder()
-                        .losses(matchPreviewService.losses(userId, allRules, byId.get(dto.id())))
+                        .losses(losses.getOrDefault(dto.id(), List.of()))
                         .build())
                 .toList();
     }

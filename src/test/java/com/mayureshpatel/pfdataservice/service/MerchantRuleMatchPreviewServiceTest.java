@@ -33,6 +33,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 
@@ -42,6 +43,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -690,7 +692,8 @@ class MerchantRuleMatchPreviewServiceTest {
                     bare(3L, KROGER_LINKED, 3)));
             when(merchantService.findMatchingMerchants(eq(USER_ID), anyList())).thenReturn(Map.of(KROGER_LINKED, linkedMerchant));
 
-            List<MerchantRuleOverlapDto> losses = service.losses(USER_ID, List.of(own, fuelRule, grocerRule), own);
+            List<MerchantRuleOverlapDto> losses = service.losses(USER_ID, List.of(own, fuelRule, grocerRule), List.of(own))
+                    .get(EDITED_RULE_ID);
 
             assertThat(losses).extracting(MerchantRuleOverlapDto::outcome, MerchantRuleOverlapDto::reason,
                             MerchantRuleOverlapDto::merchantName, MerchantRuleOverlapDto::descriptionCount)
@@ -712,7 +715,8 @@ class MerchantRuleMatchPreviewServiceTest {
             givenCandidates(candidates);
             when(merchantService.findMatchingMerchants(eq(USER_ID), anyList())).thenReturn(Map.of());
 
-            List<MerchantRuleOverlapDto> losses = service.losses(USER_ID, List.of(own, fuelRule), own);
+            List<MerchantRuleOverlapDto> losses = service.losses(USER_ID, List.of(own, fuelRule), List.of(own))
+                    .get(EDITED_RULE_ID);
 
             assertThat(losses).hasSize(1);
             assertThat(losses.get(0).descriptionCount()).isEqualTo(60);
@@ -725,12 +729,68 @@ class MerchantRuleMatchPreviewServiceTest {
             MerchantRule noMerchant = ruleFor(EDITED_RULE_ID, 0, null, KROGER_KEYWORD);
             MerchantRule blank = ruleFor(9L, 0, kroger, " ");
 
-            List<MerchantRuleOverlapDto> withoutMerchant = service.losses(USER_ID, List.of(noMerchant), noMerchant);
-            List<MerchantRuleOverlapDto> withoutKeyword = service.losses(USER_ID, List.of(blank), blank);
+            Map<Long, List<MerchantRuleOverlapDto>> withoutMerchant = service.losses(USER_ID, List.of(noMerchant), List.of(noMerchant));
+            Map<Long, List<MerchantRuleOverlapDto>> withoutKeyword = service.losses(USER_ID, List.of(blank), List.of(blank));
 
             assertThat(withoutMerchant).isEmpty();
             assertThat(withoutKeyword).isEmpty();
             verifyNoInteractions(transactionRepository, merchantService);
+        }
+        @Test
+        @DisplayName("should read candidates and links once for all of a merchant's rules and split the losses per rule")
+        void shouldQueryOnceForSeveralRules() {
+            MerchantRule own = ruleFor(EDITED_RULE_ID, 0, kroger, KROGER_KEYWORD);
+            MerchantRule ownLinked = ruleFor(11L, 0, kroger, "linked");
+            MerchantRule quiet = ruleFor(12L, 0, kroger, "nothing matches");
+            MerchantRule fuelRule = ruleFor(20L, 0, fuel, FUEL_KEYWORD);
+            givenCandidates(List.of(
+                    bare(1L, KROGER_ONE, 1),
+                    bare(2L, KROGER_FUEL_TWO, 2),
+                    bare(3L, KROGER_LINKED, 3)));
+            when(merchantService.findMatchingMerchants(eq(USER_ID), anyList())).thenReturn(Map.of(KROGER_LINKED, linkedMerchant));
+
+            Map<Long, List<MerchantRuleOverlapDto>> losses = service.losses(USER_ID,
+                    List.of(own, ownLinked, quiet, fuelRule), List.of(own, ownLinked, quiet));
+
+            verify(transactionRepository, times(1)).findCandidatesByDescriptionKeywords(USER_ID,
+                    List.of(KROGER_KEYWORD, "linked", "nothing matches"));
+            verify(merchantService, times(1)).findMatchingMerchants(eq(USER_ID), anyList());
+            assertThat(losses.get(EDITED_RULE_ID)).extracting(MerchantRuleOverlapDto::merchantName)
+                    .containsExactlyInAnyOrder(FUEL_CENTER_NAME, LINKED_STORE_NAME);
+            assertThat(losses.get(11L)).extracting(MerchantRuleOverlapDto::merchantName)
+                    .containsExactly(LINKED_STORE_NAME);
+            assertThat(losses).doesNotContainKey(12L);
+        }
+
+        @Test
+        @DisplayName("should send each keyword once when several rules share it, ignoring case")
+        void shouldSendSharedKeywordsOnce() {
+            MerchantRule own = ruleFor(EDITED_RULE_ID, 0, kroger, KROGER_KEYWORD);
+            MerchantRule same = ruleFor(11L, 0, kroger, KROGER_KEYWORD.toUpperCase(Locale.ROOT));
+            givenCandidates(List.of());
+
+            service.losses(USER_ID, List.of(own, same), List.of(own, same));
+
+            verify(transactionRepository).findCandidatesByDescriptionKeywords(USER_ID, List.of(KROGER_KEYWORD));
+        }
+
+        @Test
+        @DisplayName("should count every transaction of a repeated description and amount while ranking it once")
+        void shouldCollapseRepeatedDescriptions() {
+            MerchantRule own = ruleFor(EDITED_RULE_ID, 0, kroger, KROGER_KEYWORD);
+            MerchantRule fuelRule = ruleFor(20L, 0, fuel, FUEL_KEYWORD);
+            givenCandidates(List.of(
+                    bare(1L, KROGER_FUEL_TWO, 1),
+                    bare(2L, KROGER_FUEL_TWO, 2),
+                    bare(3L, KROGER_FUEL_TWO, 3)));
+            when(merchantService.findMatchingMerchants(eq(USER_ID), anyList())).thenReturn(Map.of());
+
+            List<MerchantRuleOverlapDto> losses = service.losses(USER_ID, List.of(own, fuelRule), List.of(own))
+                    .get(EDITED_RULE_ID);
+
+            assertThat(losses).hasSize(1);
+            assertThat(losses.get(0).descriptionCount()).isEqualTo(1);
+            assertThat(losses.get(0).transactionCount()).isEqualTo(3);
         }
     }
 }

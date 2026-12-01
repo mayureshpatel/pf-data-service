@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
@@ -1149,6 +1150,20 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
                     USER_ID, List.of("alpha", "  ", "gamma"));
 
             assertEquals(List.of("ZZQ Alpha", "ZZQ Gamma"), descriptions(result));
+        }
+
+        @Test
+        @DisplayName("findCandidates_keywordsPastTheChunkSizeStillMatchAndOverlapsAreReturnedOnce")
+        void findCandidates_keywordsPastTheChunkSizeStillMatch() {
+            insertTransaction(1L, "ZZQ first zzqkey00");
+            insertTransaction(1L, "ZZQ last zzqkey44");
+            insertTransaction(1L, "ZZQ both zzqkey01 zzqkey30");
+            List<String> keywords = IntStream.range(0, 45).mapToObj(i -> String.format("zzqkey%02d", i)).toList();
+
+            List<Transaction> result = transactionRepository.findCandidatesByDescriptionKeywords(USER_ID, keywords);
+
+            assertEquals(List.of("ZZQ both zzqkey01 zzqkey30", "ZZQ first zzqkey00", "ZZQ last zzqkey44"),
+                    descriptions(result));
         }
 
         @Test
