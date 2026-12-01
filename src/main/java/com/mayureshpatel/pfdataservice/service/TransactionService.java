@@ -30,7 +30,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -170,11 +173,21 @@ public class TransactionService {
     }
 
     private void undoBalanceEffects(Long userId, List<Transaction> transactions) {
-        for (Transaction t : transactions) {
-            Account account = accountRepository.findById(t.getAccount().getId())
+        Map<Long, List<Transaction>> byAccount = transactions.stream()
+                .collect(Collectors.groupingBy(t -> t.getAccount().getId(), LinkedHashMap::new, Collectors.toList()));
+        byAccount.forEach((accountId, rows) -> {
+            Account account = accountRepository.findById(accountId)
                     .orElseThrow(() -> new ResourceNotFoundException(ACCOUNT_NOT_FOUND));
-            accountBalanceUpdateService.applyWithRetry(userId, account, acc -> acc.undoTransaction(t));
+            accountBalanceUpdateService.applyWithRetry(userId, account, acc -> undoAll(acc, rows));
+        });
+    }
+
+    private static Account undoAll(Account account, List<Transaction> rows) {
+        Account result = account;
+        for (Transaction t : rows) {
+            result = result.undoTransaction(t);
         }
+        return result;
     }
 
     @Transactional

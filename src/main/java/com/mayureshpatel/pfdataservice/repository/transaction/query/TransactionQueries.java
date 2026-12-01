@@ -275,6 +275,15 @@ public final class TransactionQueries {
             """;
 
     // language=SQL
+    public static final String DELETE_BY_IDS = """
+            update transactions
+            set deleted_at = CURRENT_TIMESTAMP
+            where id in (:ids)
+              and account_id in (select id from accounts where user_id = :userId)
+              and deleted_at is null
+            """;
+
+    // language=SQL
     public static final String COUNT = """
             select count(*)
             from transactions

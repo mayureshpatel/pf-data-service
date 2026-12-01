@@ -425,6 +425,34 @@ class TransactionServiceTest {
         }
 
         @Test
+        @DisplayName("PF-1014: rows on one account are undone in a single balance update per account, "
+                + "and all rows are deleted in one call")
+        void shouldUpdateEachAccountBalanceOnce() {
+            Account account = createMockAccount(USER_ID);
+            Account other = Account.builder().id(NEW_ACCOUNT_ID).userId(USER_ID).currentBalance(new BigDecimal("500.00")).version(1L).build();
+            Transaction t1 = Transaction.builder().id(1L).account(account).amount(BigDecimal.TEN).type(TransactionType.EXPENSE).build();
+            Transaction t2 = Transaction.builder().id(2L).account(account).amount(new BigDecimal("15.00")).type(TransactionType.EXPENSE).build();
+            Transaction t3 = Transaction.builder().id(3L).account(other).amount(new BigDecimal("20.00")).type(TransactionType.INCOME).build();
+            when(transactionRepository.findAllById(eq(USER_ID), anyList())).thenReturn(List.of(t1, t2, t3));
+            when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
+            when(accountRepository.findById(NEW_ACCOUNT_ID)).thenReturn(Optional.of(other));
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<UnaryOperator<Account>> accountTransform = ArgumentCaptor.forClass(UnaryOperator.class);
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<UnaryOperator<Account>> otherTransform = ArgumentCaptor.forClass(UnaryOperator.class);
+
+            transactionService.deleteTransactions(USER_ID, List.of(1L, 2L, 3L));
+
+            verify(accountRepository, times(1)).findById(ACCOUNT_ID);
+            verify(accountRepository, times(1)).findById(NEW_ACCOUNT_ID);
+            verify(accountBalanceUpdateService, times(1)).applyWithRetry(eq(USER_ID), eq(account), accountTransform.capture());
+            verify(accountBalanceUpdateService, times(1)).applyWithRetry(eq(USER_ID), eq(other), otherTransform.capture());
+            assertEquals(0, new BigDecimal("1025.00").compareTo(accountTransform.getValue().apply(account).getCurrentBalance()));
+            assertEquals(0, new BigDecimal("480.00").compareTo(otherTransform.getValue().apply(other).getCurrentBalance()));
+            verify(transactionRepository, times(1)).deleteAll(USER_ID, List.of(t1, t2, t3));
+        }
+
+        @Test
         @DisplayName("should throw AccessDeniedException if any transaction is not owned")
         void shouldThrowOnMismatchedOwner() {
             Account account = createMockAccount(USER_ID);

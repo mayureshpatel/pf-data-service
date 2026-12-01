@@ -35,6 +35,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -380,9 +381,17 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
     }
 
     public void deleteAll(Long userId, List<Transaction> transactions) {
-        transactions.forEach(t -> {
-            if (t.getId() != null) deleteById(t.getId(), userId);
-        });
+        List<Long> ids = transactions.stream()
+                .map(Transaction::getId)
+                .filter(Objects::nonNull)
+                .toList();
+        if (ids.isEmpty()) {
+            return;
+        }
+        jdbcClient.sql(TransactionQueries.DELETE_BY_IDS)
+                .param(PARAM_IDS, ids)
+                .param(SqlParams.USER_ID, userId)
+                .update();
     }
 
     public BigDecimal getNetFlowFromDate(Long accountId, LocalDate date) {
