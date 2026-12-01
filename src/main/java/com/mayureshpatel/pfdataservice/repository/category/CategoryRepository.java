@@ -13,12 +13,18 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.StringJoiner;
 
 @Repository("jdbcCategoryRepository")
 @RequiredArgsConstructor
 public class CategoryRepository implements JdbcRepository<Category, Long> {
+
+    private static final String NAME = "name";
+    private static final String PARENT_ID = "parentId";
 
     private final JdbcClient jdbcClient;
     private final CategoryRowMapper rowMapper;
@@ -62,24 +68,46 @@ public class CategoryRepository implements JdbcRepository<Category, Long> {
     public int insert(CategoryCreateRequest request) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcClient.sql(CategoryQueries.INSERT)
-                .param("name", request.getName())
+                .param(NAME, request.getName())
                 .param("color", request.getColor())
                 .param("icon", request.getIcon())
                 .param("type", request.getType())
                 .param(SqlParams.USER_ID, request.getUserId())
-                .param("parentId", request.getParentId() != null ? request.getParentId() : null)
+                .param(PARENT_ID, request.getParentId() != null ? request.getParentId() : null)
                 .update(keyHolder);
 
         return keyHolder.getKey().intValue();
     }
 
+    public List<Category> insertAll(List<CategoryCreateRequest> requests) {
+        if (requests.isEmpty()) {
+            return List.of();
+        }
+        StringJoiner rows = new StringJoiner(", ");
+        Map<String, Object> params = new HashMap<>();
+        for (int i = 0; i < requests.size(); i++) {
+            CategoryCreateRequest request = requests.get(i);
+            rows.add(CategoryQueries.INSERT_ALL_ROW.formatted(i));
+            params.put(NAME + i, request.getName());
+            params.put("color" + i, request.getColor());
+            params.put("icon" + i, request.getIcon());
+            params.put("type" + i, request.getType());
+            params.put(SqlParams.USER_ID + i, request.getUserId());
+            params.put(PARENT_ID + i, request.getParentId());
+        }
+        return jdbcClient.sql(CategoryQueries.INSERT_ALL.formatted(rows))
+                .params(params)
+                .query((rs, rowNum) -> Category.builder().id(rs.getLong("id")).name(rs.getString(NAME)).build())
+                .list();
+    }
+
     public int update(CategoryUpdateRequest request) {
         return jdbcClient.sql(CategoryQueries.UPDATE)
-                .param("name", request.getName())
+                .param(NAME, request.getName())
                 .param("color", request.getColor())
                 .param("icon", request.getIcon())
                 .param("type", request.getType())
-                .param("parentId", request.getParentId() != null ? request.getParentId() : null)
+                .param(PARENT_ID, request.getParentId() != null ? request.getParentId() : null)
                 .param("id", request.getId())
                 .param(SqlParams.USER_ID, request.getUserId())
                 .update();
@@ -110,7 +138,7 @@ public class CategoryRepository implements JdbcRepository<Category, Long> {
 
     public long countByParentId(Long parentId) {
         return jdbcClient.sql(CategoryQueries.COUNT_BY_PARENT_ID)
-                .param("parentId", parentId)
+                .param(PARENT_ID, parentId)
                 .query(Long.class)
                 .single();
     }

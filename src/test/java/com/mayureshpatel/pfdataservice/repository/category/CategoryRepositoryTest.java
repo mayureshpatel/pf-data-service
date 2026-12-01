@@ -22,6 +22,7 @@ class CategoryRepositoryTest extends BaseRepositoryTest {
     @Autowired
     private CategoryRepository categoryRepository;
 
+    private static final String EXPENSE = "EXPENSE";
     private static final Long USER_1 = 1L;
     private static final Long USER_2 = 2L;
     private static final Long CAT_FOOD = 2L;
@@ -106,7 +107,7 @@ class CategoryRepositoryTest extends BaseRepositoryTest {
                     .name("Subscriptions")
                     .color("#ABCDEF")
                     .icon("tv")
-                    .type("EXPENSE")
+                    .type(EXPENSE)
                     .userId(USER_1)
                     .build();
 
@@ -125,7 +126,7 @@ class CategoryRepositoryTest extends BaseRepositoryTest {
                     .name("Streaming")
                     .parentId(CAT_FOOD)
                     .userId(USER_1)
-                    .type("EXPENSE")
+                    .type(EXPENSE)
                     .build();
 
             int newId = categoryRepository.insert(request);
@@ -138,6 +139,40 @@ class CategoryRepositoryTest extends BaseRepositoryTest {
         }
 
         @Test
+        @DisplayName("should insert several categories in one statement and return each id with its name")
+        void shouldInsertAll() {
+            List<CategoryCreateRequest> requests = List.of(
+                    CategoryCreateRequest.builder().name("Travel").color("#123456").icon("plane")
+                            .type(EXPENSE).userId(USER_1).build(),
+                    CategoryCreateRequest.builder().name("Hotels").type(EXPENSE).userId(USER_1)
+                            .parentId(CAT_FOOD).build());
+
+            List<Category> created = categoryRepository.insertAll(requests);
+
+            assertEquals(2, created.size());
+            assertEquals(12, categoryRepository.count(USER_1));
+            for (Category row : created) {
+                Category stored = categoryRepository.findById(row.getId()).orElseThrow();
+                assertEquals(row.getName(), stored.getName());
+            }
+            Category hotels = created.stream().filter(c -> "Hotels".equals(c.getName())).findFirst().orElseThrow();
+            assertEquals(CAT_FOOD, categoryRepository.findById(hotels.getId()).orElseThrow().getParentId());
+            Category travel = created.stream().filter(c -> "Travel".equals(c.getName())).findFirst().orElseThrow();
+            Category storedTravel = categoryRepository.findById(travel.getId()).orElseThrow();
+            assertEquals("#123456", storedTravel.getColor());
+            assertEquals("plane", storedTravel.getIcon());
+        }
+
+        @Test
+        @DisplayName("should insert nothing and return an empty list for no requests")
+        void shouldInsertAllEmpty() {
+            List<Category> created = categoryRepository.insertAll(List.of());
+
+            assertTrue(created.isEmpty());
+            assertEquals(10, categoryRepository.count(USER_1));
+        }
+
+        @Test
         @DisplayName("should update an existing category")
         void shouldUpdate() {
             CategoryUpdateRequest request = CategoryUpdateRequest.builder()
@@ -145,7 +180,7 @@ class CategoryRepositoryTest extends BaseRepositoryTest {
                     .userId(USER_1)
                     .name("Food & Dining")
                     .color("#000000")
-                    .type("EXPENSE")
+                    .type(EXPENSE)
                     .build();
 
             int rows = categoryRepository.update(request);

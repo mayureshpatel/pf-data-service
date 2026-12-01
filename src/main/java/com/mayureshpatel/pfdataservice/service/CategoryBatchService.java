@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -41,42 +42,60 @@ public class CategoryBatchService {
 
         BatchState state = new BatchState();
         indexExisting(categoryRepository.findByUserId(userId), state);
-        request.groups().forEach(group -> processGroup(userId, group, state));
+        request.groups().forEach(group -> planGroup(userId, group, state));
+        insertPlanned(userId, state);
 
-        return new CategoryBatchResultDto(state.createdParents + state.createdSubs, state.createdParents,
-                state.createdSubs, state.skipped);
+        int createdParents = state.newParents.size();
+        return new CategoryBatchResultDto(createdParents + state.createdSubs, createdParents, state.createdSubs,
+                state.skipped);
     }
 
-    private void processGroup(Long userId, CategoryBatchGroup group, BatchState state) {
+    private void planGroup(Long userId, CategoryBatchGroup group, BatchState state) {
         String parentName = group.name().trim();
-        Category parent = state.parentsByName.get(key(parentName));
+        ParentPlan parent = state.parentsByName.get(key(parentName));
 
         if (parent == null) {
-            parent = insertParent(userId, group, parentName);
+            parent = ParentPlan.forNew(newParent(userId, group, parentName));
             state.parentsByName.put(key(parentName), parent);
-            state.createdParentIds.add(parent.getId());
-            state.createdParents++;
+            state.newParents.add(parent);
         } else {
-            state.skip(parentName, null, state.createdParentIds.contains(parent.getId()));
+            state.skip(parentName, null, parent.isNew);
         }
+        state.touched.add(parent);
 
-        Set<String> known = state.subNamesByParent.computeIfAbsent(parent.getId(), id -> new HashSet<>());
         for (String raw : group.subcategories() == null ? List.<String>of() : group.subcategories()) {
             if (raw != null && !raw.isBlank()) {
-                processSub(userId, parent, raw.trim(), known, state);
+                planSub(parent, raw.trim(), state);
             }
         }
     }
 
-    private void processSub(Long userId, Category parent, String subName, Set<String> known, BatchState state) {
-        String subKey = parent.getId() + "|" + key(subName);
-        if (!known.add(key(subName))) {
-            state.skip(subName, parent.getName(), state.createdSubKeys.contains(subKey));
+    private void planSub(ParentPlan parent, String subName, BatchState state) {
+        String subKey = key(subName);
+        if (!parent.knownSubs.add(subKey)) {
+            state.skip(subName, parent.name(), parent.newSubKeys.contains(subKey));
             return;
         }
-        state.createdSubKeys.add(subKey);
-        insertSub(userId, parent, subName);
+        parent.newSubKeys.add(subKey);
+        parent.newSubNames.add(subName);
         state.createdSubs++;
+    }
+
+    private void insertPlanned(Long userId, BatchState state) {
+        if (!state.newParents.isEmpty()) {
+            Map<String, Long> idsByName = new HashMap<>();
+            categoryRepository.insertAll(state.newParents.stream().map(plan -> plan.request).toList())
+                    .forEach(row -> idsByName.put(key(row.getName()), row.getId()));
+            state.newParents.forEach(plan -> plan.id = idsByName.get(key(plan.name())));
+        }
+
+        List<CategoryCreateRequest> subs = new ArrayList<>();
+        for (ParentPlan plan : state.touched) {
+            plan.newSubNames.forEach(name -> subs.add(plan.subRequest(userId, name)));
+        }
+        if (!subs.isEmpty()) {
+            categoryRepository.insertAll(subs);
+        }
     }
 
     private void validate(CategoryBatchRequest request) {
@@ -115,43 +134,74 @@ public class CategoryBatchService {
     }
 
     private void indexExisting(List<Category> existing, BatchState state) {
+        Map<Long, Set<String>> subNamesByParent = new HashMap<>();
         for (Category category : existing) {
             if (category.isSubCategory()) {
-                state.subNamesByParent.computeIfAbsent(category.getParentId(), id -> new HashSet<>())
+                subNamesByParent.computeIfAbsent(category.getParentId(), id -> new HashSet<>())
                         .add(key(category.getName()));
-            } else {
-                state.parentsByName.putIfAbsent(key(category.getName()), category);
+            }
+        }
+        for (Category category : existing) {
+            if (!category.isSubCategory()) {
+                state.parentsByName.putIfAbsent(key(category.getName()), ParentPlan.forExisting(category,
+                        subNamesByParent.computeIfAbsent(category.getId(), id -> new HashSet<>())));
             }
         }
     }
 
-    private Category insertParent(Long userId, CategoryBatchGroup group, String name) {
+    private CategoryCreateRequest newParent(Long userId, CategoryBatchGroup group, String name) {
         String type = group.type() == null || group.type().isBlank() ? DEFAULT_TYPE : group.type().trim();
-        CategoryCreateRequest insert = CategoryCreateRequest.builder()
+        return CategoryCreateRequest.builder()
                 .userId(userId).name(name).type(type).color(group.color()).icon(group.icon()).build();
-        long id = categoryRepository.insert(insert);
-        return Category.builder().id(id).userId(userId).name(name).type(type)
-                .color(group.color()).icon(group.icon()).build();
     }
 
-    private void insertSub(Long userId, Category parent, String name) {
-        String type = parent.getType() == null ? DEFAULT_TYPE : parent.getType();
-        categoryRepository.insert(CategoryCreateRequest.builder()
-                .userId(userId).name(name).type(type).color(parent.getColor()).icon(parent.getIcon())
-                .parentId(parent.getId()).build());
-    }
-
-    private String key(String name) {
+    private static String key(String name) {
         return name.trim().toLowerCase(Locale.ROOT);
     }
 
+    private static final class ParentPlan {
+        private final CategoryCreateRequest request;
+        private final boolean isNew;
+        private final Set<String> knownSubs;
+        private final Set<String> newSubKeys = new HashSet<>();
+        private final List<String> newSubNames = new ArrayList<>();
+        private Long id;
+
+        private ParentPlan(CategoryCreateRequest request, Long id, boolean isNew, Set<String> knownSubs) {
+            this.request = request;
+            this.id = id;
+            this.isNew = isNew;
+            this.knownSubs = knownSubs;
+        }
+
+        private static ParentPlan forNew(CategoryCreateRequest request) {
+            return new ParentPlan(request, null, true, new HashSet<>());
+        }
+
+        private static ParentPlan forExisting(Category category, Set<String> knownSubs) {
+            CategoryCreateRequest request = CategoryCreateRequest.builder()
+                    .userId(category.getUserId()).name(category.getName()).type(category.getType())
+                    .color(category.getColor()).icon(category.getIcon()).build();
+            return new ParentPlan(request, category.getId(), false, knownSubs);
+        }
+
+        private String name() {
+            return request.getName();
+        }
+
+        private CategoryCreateRequest subRequest(Long userId, String subName) {
+            String type = request.getType() == null ? DEFAULT_TYPE : request.getType();
+            return CategoryCreateRequest.builder()
+                    .userId(userId).name(subName).type(type).color(request.getColor()).icon(request.getIcon())
+                    .parentId(id).build();
+        }
+    }
+
     private static final class BatchState {
-        private final Map<String, Category> parentsByName = new HashMap<>();
-        private final Map<Long, Set<String>> subNamesByParent = new HashMap<>();
-        private final Set<Long> createdParentIds = new HashSet<>();
-        private final Set<String> createdSubKeys = new HashSet<>();
+        private final Map<String, ParentPlan> parentsByName = new HashMap<>();
+        private final List<ParentPlan> newParents = new ArrayList<>();
+        private final Set<ParentPlan> touched = new LinkedHashSet<>();
         private final List<CategoryBatchSkippedDto> skipped = new ArrayList<>();
-        private int createdParents;
         private int createdSubs;
 
         private void skip(String name, String parentName, boolean duplicateInRequest) {
