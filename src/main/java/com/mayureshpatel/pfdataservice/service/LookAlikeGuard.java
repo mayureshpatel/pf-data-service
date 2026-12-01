@@ -62,7 +62,7 @@ public final class LookAlikeGuard {
             return null;
         }
 
-        List<Named> better = closerThanTarget(key, target, others);
+        List<Named> better = closerThanTarget(key, keyWords, target, others);
         Set<String> flagged = flaggedExtras(key, extras, better, byKey.keySet());
         List<Named> lackingRivals = better.stream()
                 .filter(named -> lacking.stream().anyMatch(word -> !named.hasFittingWord(word)))
@@ -111,11 +111,12 @@ public final class LookAlikeGuard {
         return flagged;
     }
 
-    private static List<Named> closerThanTarget(String key, Merchant target, List<Named> others) {
+    private static List<Named> closerThanTarget(String key, List<String> keyWords, Merchant target, List<Named> others) {
         double targetScore = MerchantNameSimilarity.score(key, target.getName());
         record Scored(Named named, double score) {
         }
         return others.stream()
+                .filter(named -> keyWords.stream().anyMatch(named::hasFittingWord))
                 .map(named -> new Scored(named, MerchantNameSimilarity.score(key, named.merchant().getName())))
                 .filter(scored -> scored.score() > targetScore)
                 .sorted(Comparator.comparingDouble(Scored::score).reversed()
