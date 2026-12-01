@@ -473,7 +473,7 @@ class MerchantControllerTest extends BaseControllerTest {
         void checkDescriptionLinks_shouldReturnWarnings() throws Exception {
             MerchantDto fuel = new MerchantDto(2L, USER_ID, "Kroger Fuel Center", null, null, null, null, 0, 0, 0, List.of());
             LookAlikeWarningDto warning = new LookAlikeWarningDto(
-                    "KROGER FUEL CTR", List.of("FUEL", "CTR"), List.of(FUEL), List.of(fuel), "KROGER");
+                    "KROGER FUEL CTR", List.of("FUEL", "CTR"), List.of(), List.of(FUEL), List.of(fuel), "KROGER");
             when(descriptionLinkService.checkDescriptionLinks(USER_ID, MERCHANT_ID, List.of(STORE, FUEL)))
                     .thenReturn(new DescriptionLinkCheckDto(MERCHANT_ID, List.of(warning)));
 

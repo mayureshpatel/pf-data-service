@@ -56,52 +56,67 @@ public final class LookAlikeGuard {
     private static LookAlikeWarningDto warningFor(
             String key, Map<String, List<String>> byKey, List<String> targetWords, Merchant target, List<Named> others) {
         List<String> keyWords = MerchantNameSimilarity.words(key);
-        List<String> extras = keyWords.stream()
-                .filter(word -> word.length() >= MIN_WORD_LENGTH)
-                .filter(word -> targetWords.stream().noneMatch(t -> MerchantNameSimilarity.fits(word, t)))
-                .toList();
-        if (extras.isEmpty()) {
+        List<String> extras = unmatched(keyWords, targetWords);
+        List<String> lacking = unmatched(targetWords, keyWords);
+        if (extras.isEmpty() && lacking.isEmpty()) {
             return null;
         }
 
-        List<Named> rivals = rivals(key, extras, target, others);
-        Set<String> flagged = new LinkedHashSet<>();
-        extras.stream()
-                .filter(extra -> rivals.stream().anyMatch(rival -> rival.hasFittingWord(extra)))
-                .forEach(flagged::add);
-        String nextTo = shorterLookAlike(key, byKey.keySet());
-        if (nextTo != null) {
-            List<String> added = MerchantNameSimilarity.words(key.substring(nextTo.length()));
-            extras.stream().filter(added::contains).forEach(flagged::add);
-        }
-        if (flagged.isEmpty()) {
+        List<Named> better = closerThanTarget(key, keyWords, target, others);
+        Set<String> flagged = flaggedExtras(key, extras, better, byKey.keySet());
+        List<Named> lackingRivals = better.stream()
+                .filter(named -> lacking.stream().anyMatch(word -> !named.hasFittingWord(word)))
+                .toList();
+        List<String> missing = lackingRivals.isEmpty() ? List.of() : lacking;
+        if (flagged.isEmpty() && missing.isEmpty()) {
             return null;
         }
 
         List<String> groupDescriptions = byKey.get(key);
-        List<String> words = keyWords.stream()
-                .filter(flagged::contains)
-                .distinct()
-                .map(word -> word.toUpperCase(Locale.ROOT))
-                .toList();
-        List<MerchantDto> rivalDtos = rivals.stream()
-                .filter(rival -> flagged.stream().anyMatch(rival::hasFittingWord))
+        String nextTo = flagged.isEmpty() ? null : shorterLookAlike(key, byKey.keySet());
+        List<MerchantDto> rivalDtos = better.stream()
+                .filter(rival -> flagged.stream().anyMatch(rival::hasFittingWord) || lackingRivals.contains(rival))
                 .map(rival -> MerchantDtoMapper.toDto(rival.merchant()))
                 .toList();
         return new LookAlikeWarningDto(
                 DescriptionGroupKeys.displayName(groupDescriptions.get(0)),
-                words,
+                upper(keyWords.stream().filter(flagged::contains).distinct().toList()),
+                upper(missing),
                 List.copyOf(groupDescriptions),
                 rivalDtos,
                 nextTo == null ? null : DescriptionGroupKeys.displayName(byKey.get(nextTo).get(0)));
     }
 
-    private static List<Named> rivals(String key, List<String> extras, Merchant target, List<Named> others) {
+    private static List<String> unmatched(List<String> words, List<String> against) {
+        return words.stream()
+                .filter(word -> word.length() >= MIN_WORD_LENGTH)
+                .filter(word -> against.stream().noneMatch(other -> MerchantNameSimilarity.fits(word, other)))
+                .toList();
+    }
+
+    private static List<String> upper(List<String> words) {
+        return words.stream().map(word -> word.toUpperCase(Locale.ROOT)).toList();
+    }
+
+    private static Set<String> flaggedExtras(String key, List<String> extras, List<Named> better, Set<String> keys) {
+        Set<String> flagged = new LinkedHashSet<>();
+        extras.stream()
+                .filter(extra -> better.stream().anyMatch(rival -> rival.hasFittingWord(extra)))
+                .forEach(flagged::add);
+        String nextTo = extras.isEmpty() ? null : shorterLookAlike(key, keys);
+        if (nextTo != null) {
+            List<String> added = MerchantNameSimilarity.words(key.substring(nextTo.length()));
+            extras.stream().filter(added::contains).forEach(flagged::add);
+        }
+        return flagged;
+    }
+
+    private static List<Named> closerThanTarget(String key, List<String> keyWords, Merchant target, List<Named> others) {
         double targetScore = MerchantNameSimilarity.score(key, target.getName());
         record Scored(Named named, double score) {
         }
         return others.stream()
-                .filter(named -> extras.stream().anyMatch(named::hasFittingWord))
+                .filter(named -> keyWords.stream().anyMatch(named::hasFittingWord))
                 .map(named -> new Scored(named, MerchantNameSimilarity.score(key, named.merchant().getName())))
                 .filter(scored -> scored.score() > targetScore)
                 .sorted(Comparator.comparingDouble(Scored::score).reversed()
