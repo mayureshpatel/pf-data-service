@@ -31,13 +31,19 @@ public class MerchantRuleOverlapFinder {
     public List<MerchantRuleOverlapDto> find(List<Transaction> matched, List<MerchantRule> ranked,
                                              MerchantRule rule, Merchant target, Map<String, Merchant> links,
                                              boolean withWins, int sampleLimit) {
+        return findCollapsed(MatchedDescription.collapse(matched), ranked, rule, target, links, withWins, sampleLimit);
+    }
+
+    public List<MerchantRuleOverlapDto> findCollapsed(List<MatchedDescription> matched, List<MerchantRule> ranked,
+                                                      MerchantRule rule, Merchant target, Map<String, Merchant> links,
+                                                      boolean withWins, int sampleLimit) {
         if (target == null || links == null || matched.isEmpty()) {
             return List.of();
         }
         Placement placement = new Placement(ranked, rule, target, links, withWins);
         Map<OverlapKey, OverlapGroup> groups = new LinkedHashMap<>();
-        for (Transaction transaction : matched) {
-            place(groups, placement, transaction);
+        for (MatchedDescription row : matched) {
+            place(groups, placement, row);
         }
         return groups.values().stream()
                 .map(overlapGroup -> overlapGroup.toDto(sampleLimit))
@@ -45,38 +51,38 @@ public class MerchantRuleOverlapFinder {
                 .toList();
     }
 
-    private void place(Map<OverlapKey, OverlapGroup> groups, Placement placement, Transaction transaction) {
-        String description = transaction.getDescription();
+    private void place(Map<OverlapKey, OverlapGroup> groups, Placement placement, MatchedDescription row) {
+        String description = row.description();
         Merchant linked = placement.links().get(description);
         if (linked != null) {
             if (placement.isOther(linked)) {
-                group(groups, MerchantRuleOverlapOutcome.OTHER_WINS, MerchantRuleOverlapReason.LINK, linked, null, description);
+                group(groups, MerchantRuleOverlapOutcome.OTHER_WINS, MerchantRuleOverlapReason.LINK, linked, null, row);
             }
             return;
         }
         MerchantRule winner = importMerchantResolver.firstMatchingRule(placement.ranked(),
-                new ImportMerchantResolver.ImportRow(description, transaction.getAmount()));
+                new ImportMerchantResolver.ImportRow(description, row.amount()));
         if (winner == null) {
             return;
         }
         if (!placement.rule().equals(winner)) {
             if (placement.isOther(winner.getMerchant())) {
-                group(groups, MerchantRuleOverlapOutcome.OTHER_WINS, reason(winner, placement.rule()), winner.getMerchant(), winner, description);
+                group(groups, MerchantRuleOverlapOutcome.OTHER_WINS, reason(winner, placement.rule()), winner.getMerchant(), winner, row);
             }
             return;
         }
-        MerchantRule rival = placement.withWins() ? strongestRival(placement, transaction) : null;
+        MerchantRule rival = placement.withWins() ? strongestRival(placement, row) : null;
         if (rival != null) {
-            group(groups, MerchantRuleOverlapOutcome.THIS_RULE_WINS, reason(placement.rule(), rival), rival.getMerchant(), rival, description);
+            group(groups, MerchantRuleOverlapOutcome.THIS_RULE_WINS, reason(placement.rule(), rival), rival.getMerchant(), rival, row);
         }
     }
 
-    private MerchantRule strongestRival(Placement placement, Transaction transaction) {
+    private MerchantRule strongestRival(Placement placement, MatchedDescription row) {
         for (MerchantRule rule : placement.ranked()) {
             Merchant merchant = rule.getMerchant();
             if (!placement.rule().equals(rule) && merchant != null && merchant.getId() != null
                     && placement.isOther(merchant)
-                    && ruleMatcher.matches(transaction.getDescription(), transaction.getAmount(), rule)) {
+                    && ruleMatcher.matches(row.description(), row.amount(), rule)) {
                 return rule;
             }
         }
@@ -92,9 +98,10 @@ public class MerchantRuleOverlapFinder {
     }
 
     private static void group(Map<OverlapKey, OverlapGroup> groups, MerchantRuleOverlapOutcome outcome,
-                              MerchantRuleOverlapReason reason, Merchant merchant, MerchantRule rule, String description) {
+                              MerchantRuleOverlapReason reason, Merchant merchant, MerchantRule rule, MatchedDescription row) {
         OverlapKey key = new OverlapKey(outcome, reason, merchant.getId(), rule != null ? rule.getId() : null);
-        groups.computeIfAbsent(key, k -> new OverlapGroup(outcome, reason, merchant, rule)).add(description);
+        groups.computeIfAbsent(key, k -> new OverlapGroup(outcome, reason, merchant, rule))
+                .add(row.description(), row.transactionCount());
     }
 
     private record Placement(List<MerchantRule> ranked, MerchantRule rule, Merchant target,
@@ -124,11 +131,11 @@ public class MerchantRuleOverlapFinder {
             this.rule = rule;
         }
 
-        private void add(String description) {
+        private void add(String description, int count) {
             String key = DescriptionKeys.fold(description);
-            countByKey.merge(key, 1, Integer::sum);
+            countByKey.merge(key, count, Integer::sum);
             spellingByKey.putIfAbsent(key, description);
-            transactions++;
+            transactions += count;
         }
 
         private MerchantRuleOverlapDto toDto(int sampleLimit) {

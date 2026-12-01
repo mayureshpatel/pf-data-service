@@ -24,8 +24,12 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.OffsetDateTime;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -101,22 +105,49 @@ public class MerchantRuleMatchPreviewService {
         return merchant != null ? merchant.getName() : null;
     }
 
-    public List<MerchantRuleOverlapDto> losses(Long userId, List<MerchantRule> savedRules, MerchantRule rule) {
+    public Map<Long, List<MerchantRuleOverlapDto>> losses(Long userId, List<MerchantRule> savedRules,
+                                                         List<MerchantRule> rules) {
+        List<MerchantRule> scoped = rules.stream().filter(MerchantRuleMatchPreviewService::canLose).toList();
+        if (scoped.isEmpty()) {
+            return Map.of();
+        }
+        List<MatchedDescription> candidates = MatchedDescription.collapse(
+                transactionRepository.findCandidatesByDescriptionKeywords(userId, unionOfKeywords(scoped)));
+        Map<Long, List<MatchedDescription>> matchedByRule = new HashMap<>();
+        Set<String> descriptions = new LinkedHashSet<>();
+        for (MerchantRule rule : scoped) {
+            List<MatchedDescription> matched = candidates.stream()
+                    .filter(row -> ruleMatcher.matches(row.description(), row.amount(), rule))
+                    .toList();
+            matchedByRule.put(rule.getId(), matched);
+            matched.forEach(row -> descriptions.add(row.description()));
+        }
+        if (descriptions.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Merchant> links = merchantService.findMatchingMerchants(userId, List.copyOf(descriptions));
+        Map<Long, List<MerchantRuleOverlapDto>> losses = new HashMap<>();
+        for (MerchantRule rule : scoped) {
+            List<MatchedDescription> matched = matchedByRule.get(rule.getId());
+            if (!matched.isEmpty()) {
+                losses.put(rule.getId(), overlapFinder.findCollapsed(matched,
+                        RuleOrdering.rank(savedRules, rule, rule.getId()), rule, rule.getMerchant(), links,
+                        false, MerchantRuleOverlapDto.MAX_LOSS_DESCRIPTIONS));
+            }
+        }
+        return losses;
+    }
+
+    private static boolean canLose(MerchantRule rule) {
         Merchant target = rule.getMerchant();
-        List<String> keywords = nonBlank(rule.getKeywords());
-        if (target == null || target.getId() == null || keywords.isEmpty()) {
-            return List.of();
-        }
-        List<MerchantRule> ranked = RuleOrdering.rank(savedRules, rule, rule.getId());
-        List<Transaction> matched = transactionRepository.findCandidatesByDescriptionKeywords(userId, keywords)
-                .stream()
-                .filter(transaction -> matches(transaction, rule))
-                .toList();
-        if (matched.isEmpty()) {
-            return List.of();
-        }
-        return overlapFinder.find(matched, ranked, rule, target, linkedMerchants(userId, matched),
-                false, MerchantRuleOverlapDto.MAX_LOSS_DESCRIPTIONS);
+        return target != null && target.getId() != null && !nonBlank(rule.getKeywords()).isEmpty();
+    }
+
+    private static List<String> unionOfKeywords(List<MerchantRule> rules) {
+        Map<String, String> byFolded = new LinkedHashMap<>();
+        rules.forEach(rule -> nonBlank(rule.getKeywords())
+                .forEach(keyword -> byFolded.putIfAbsent(keyword.toLowerCase(Locale.ROOT), keyword)));
+        return List.copyOf(byFolded.values());
     }
 
     private Map<String, Merchant> linkedMerchants(Long userId, List<Transaction> matched) {
