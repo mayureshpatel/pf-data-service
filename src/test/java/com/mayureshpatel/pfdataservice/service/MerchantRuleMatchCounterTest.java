@@ -17,6 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("MerchantRuleMatchCounter Unit Tests")
 class MerchantRuleMatchCounterTest {
 
+    private static final String SHELL_DESCRIPTION = "SHELL 1";
+
     private final MerchantRuleMatchCounter counter = new MerchantRuleMatchCounter(new RuleMatcher());
 
     private static DescriptionAmountDto row(String description, String amount) {
@@ -57,6 +59,23 @@ class MerchantRuleMatchCounterTest {
 
         assertThat(counts.get(1L)).isEqualTo(new MerchantRuleMatchCounter.Counts(1, 1));
         assertThat(counts.get(2L)).isEqualTo(new MerchantRuleMatchCounter.Counts(0, 0));
+    }
+
+    @Test
+    @DisplayName("should apply the amount range per row when rows share one description")
+    void shouldApplyAmountRangeToRowsSharingDescription() {
+        List<DescriptionAmountDto> rows = List.of(
+                row(SHELL_DESCRIPTION, "-30.00"),
+                row(SHELL_DESCRIPTION, "-80.00"),
+                row(SHELL_DESCRIPTION, "-45.00"),
+                row("SHELL 2", "-90.00"));
+        MerchantRule small = rule(1L, BigDecimal.TEN, new BigDecimal("50"), "shell");
+        MerchantRule open = rule(2L, null, null, "shell");
+
+        Map<Long, MerchantRuleMatchCounter.Counts> counts = counter.count(List.of(small, open), rows);
+
+        assertThat(counts.get(1L)).isEqualTo(new MerchantRuleMatchCounter.Counts(1, 2));
+        assertThat(counts.get(2L)).isEqualTo(new MerchantRuleMatchCounter.Counts(2, 4));
     }
 
     @Test

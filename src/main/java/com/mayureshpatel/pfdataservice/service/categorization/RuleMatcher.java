@@ -16,7 +16,7 @@ public class RuleMatcher {
                 && matchesAmountRange(amount, rule);
     }
 
-    private boolean matchesKeywords(String description, MatchableRule rule) {
+    public boolean matchesKeywords(String description, MatchableRule rule) {
         if (rule.getKeywords() == null || rule.getKeywords().isEmpty()) {
             return false;
         }
@@ -28,7 +28,7 @@ public class RuleMatcher {
         return rule.getKeywords().stream().anyMatch(keyword -> lowerDescription.contains(keyword.toLowerCase(Locale.ROOT)));
     }
 
-    private boolean matchesAmountRange(BigDecimal amount, MatchableRule rule) {
+    public boolean matchesAmountRange(BigDecimal amount, MatchableRule rule) {
         if (rule.getMinAmount() == null && rule.getMaxAmount() == null) {
             return true;
         }
