@@ -26,6 +26,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -39,6 +42,8 @@ class CategoryBatchServiceTest {
     private static final String EXPENSE = "EXPENSE";
     private static final String FOOD = "Food";
     private static final String GROCERIES = "Groceries";
+    private static final String HOUSING = "Housing";
+    private static final String RENT = "Rent";
 
     @Mock
     private CategoryRepository categoryRepository;
@@ -58,7 +63,10 @@ class CategoryBatchServiceTest {
     private void stubUserAndInserts(List<Category> existing) {
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(User.builder().id(USER_ID).build()));
         when(categoryRepository.findByUserId(USER_ID)).thenReturn(existing);
-        when(categoryRepository.insert(any(CategoryCreateRequest.class))).thenAnswer(i -> (int) nextId++);
+        lenient().when(categoryRepository.insertAll(anyList())).thenAnswer(i -> {
+            List<CategoryCreateRequest> rows = i.getArgument(0);
+            return rows.stream().map(r -> Category.builder().id(nextId++).name(r.getName()).build()).toList();
+        });
     }
 
     private static CategoryBatchRequest request(CategoryBatchGroup... groups) {
@@ -69,10 +77,13 @@ class CategoryBatchServiceTest {
         return new CategoryBatchGroup(name, EXPENSE, "#112233", "home", List.of(subs));
     }
 
-    private List<CategoryCreateRequest> insertedRequests(int times) {
-        ArgumentCaptor<CategoryCreateRequest> captor = ArgumentCaptor.forClass(CategoryCreateRequest.class);
-        verify(categoryRepository, times(times)).insert(captor.capture());
-        return captor.getAllValues();
+    @SuppressWarnings("unchecked")
+    private List<CategoryCreateRequest> insertedRequests(int expected) {
+        ArgumentCaptor<List<CategoryCreateRequest>> captor = ArgumentCaptor.forClass(List.class);
+        verify(categoryRepository, atLeast(0)).insertAll(captor.capture());
+        List<CategoryCreateRequest> all = captor.getAllValues().stream().flatMap(List::stream).toList();
+        assertEquals(expected, all.size());
+        return all;
     }
 
     @Test
@@ -80,14 +91,14 @@ class CategoryBatchServiceTest {
     void createsParentAndSubsWithInheritedProperties() {
         stubUserAndInserts(List.of());
 
-        CategoryBatchResultDto result = service.createBatch(USER_ID, request(group("Housing", "Rent", "Repairs")));
+        CategoryBatchResultDto result = service.createBatch(USER_ID, request(group(HOUSING, RENT, "Repairs")));
 
         assertEquals(3, result.createdCount());
         assertEquals(1, result.createdParents());
         assertEquals(2, result.createdSubcategories());
         assertTrue(result.skipped().isEmpty());
         List<CategoryCreateRequest> inserted = insertedRequests(3);
-        assertEquals("Housing", inserted.get(0).getName());
+        assertEquals(HOUSING, inserted.get(0).getName());
         assertEquals(null, inserted.get(0).getParentId());
         for (CategoryCreateRequest sub : inserted.subList(1, 3)) {
             assertEquals(100L, sub.getParentId());
@@ -104,11 +115,11 @@ class CategoryBatchServiceTest {
         stubUserAndInserts(List.of());
 
         CategoryBatchResultDto result = service.createBatch(USER_ID,
-                request(group("Housing", "Rent"), group(FOOD, GROCERIES)));
+                request(group(HOUSING, RENT), group(FOOD, GROCERIES)));
 
         assertEquals(4, result.createdCount());
         assertEquals(2, result.createdParents());
-        verify(categoryRepository, times(4)).insert(any(CategoryCreateRequest.class));
+        insertedRequests(4);
     }
 
     @Test
@@ -185,7 +196,7 @@ class CategoryBatchServiceTest {
         assertEquals(2, result.skipped().size());
         assertEquals("Duplicate in request", result.skipped().get(0).reason());
         assertEquals("Duplicate in request", result.skipped().get(1).reason());
-        verify(categoryRepository, times(3)).insert(any(CategoryCreateRequest.class));
+        insertedRequests(3);
     }
 
     @Test
@@ -197,14 +208,14 @@ class CategoryBatchServiceTest {
                 () -> service.createBatch(USER_ID, request(group(FOOD, longName))));
 
         assertTrue(ex.getMessage().contains(longName));
-        verify(categoryRepository, never()).insert(any(CategoryCreateRequest.class));
+        verify(categoryRepository, never()).insertAll(anyList());
     }
 
     @Test
     @DisplayName("should reject a blank parent name")
     void rejectsBlankParent() {
         assertThrows(IllegalArgumentException.class, () -> service.createBatch(USER_ID, request(group("  "))));
-        verify(categoryRepository, never()).insert(any(CategoryCreateRequest.class));
+        verify(categoryRepository, never()).insertAll(anyList());
     }
 
     @Test
@@ -214,7 +225,7 @@ class CategoryBatchServiceTest {
 
         assertThrows(IllegalArgumentException.class,
                 () -> service.createBatch(USER_ID, new CategoryBatchRequest(groups)));
-        verify(categoryRepository, never()).insert(any(CategoryCreateRequest.class));
+        verify(categoryRepository, never()).insertAll(anyList());
     }
 
     @Test
@@ -225,7 +236,7 @@ class CategoryBatchServiceTest {
         CategoryBatchGroup big = new CategoryBatchGroup("Big", EXPENSE, null, null, subs);
 
         assertThrows(IllegalArgumentException.class, () -> service.createBatch(USER_ID, request(big)));
-        verify(categoryRepository, never()).insert(any(CategoryCreateRequest.class));
+        verify(categoryRepository, never()).insertAll(anyList());
     }
 
     @Test
@@ -234,5 +245,59 @@ class CategoryBatchServiceTest {
         CategoryBatchGroup bad = new CategoryBatchGroup(FOOD, "NOPE", null, null, List.of());
 
         assertThrows(IllegalArgumentException.class, () -> service.createBatch(USER_ID, request(bad)));
+    }
+
+    @Test
+    @DisplayName("should insert a whole batch with one statement for parents and one for subcategories")
+    void insertsWithTwoStatements() {
+        stubUserAndInserts(List.of());
+        List<CategoryBatchGroup> groups = IntStream.range(0, 12)
+                .mapToObj(i -> group("G" + i, "A" + i, "B" + i, "C" + i, "D" + i, "E" + i)).toList();
+
+        CategoryBatchResultDto result = service.createBatch(USER_ID, new CategoryBatchRequest(groups));
+
+        assertEquals(72, result.createdCount());
+        verify(categoryRepository, times(2)).insertAll(anyList());
+        verify(categoryRepository, never()).insert(any(CategoryCreateRequest.class));
+    }
+
+    @Test
+    @DisplayName("should give each new subcategory the generated id of its own new parent")
+    void subsGetTheirParentsGeneratedIds() {
+        stubUserAndInserts(List.of());
+
+        service.createBatch(USER_ID, request(group(HOUSING, RENT), group(FOOD, GROCERIES)));
+
+        List<CategoryCreateRequest> inserted = insertedRequests(4);
+        assertEquals(RENT, inserted.get(2).getName());
+        assertEquals(100L, inserted.get(2).getParentId());
+        assertEquals(GROCERIES, inserted.get(3).getName());
+        assertEquals(101L, inserted.get(3).getParentId());
+    }
+
+    @Test
+    @DisplayName("should insert only subcategories when every parent already exists")
+    void skipsParentStatementWhenNoNewParents() {
+        Category existing = Category.builder().id(7L).userId(USER_ID).name(FOOD).type(EXPENSE).build();
+        stubUserAndInserts(List.of(existing));
+
+        service.createBatch(USER_ID, request(group(FOOD, GROCERIES, "Dining")));
+
+        verify(categoryRepository, times(1)).insertAll(anyList());
+        assertTrue(insertedRequests(2).stream().allMatch(r -> r.getParentId() == 7L));
+    }
+
+    @Test
+    @DisplayName("should run no insert when everything in the batch already exists")
+    void insertsNothingWhenAllSkipped() {
+        Category parent = Category.builder().id(7L).userId(USER_ID).name(FOOD).type(EXPENSE).build();
+        Category sub = Category.builder().id(8L).userId(USER_ID).name(GROCERIES).parentId(7L).build();
+        stubUserAndInserts(List.of(parent, sub));
+
+        CategoryBatchResultDto result = service.createBatch(USER_ID, request(group(FOOD, GROCERIES)));
+
+        assertEquals(0, result.createdCount());
+        assertEquals(2, result.skipped().size());
+        verify(categoryRepository, never()).insertAll(anyList());
     }
 }

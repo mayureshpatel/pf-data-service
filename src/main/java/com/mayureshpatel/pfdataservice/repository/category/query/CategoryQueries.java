@@ -139,6 +139,19 @@ public final class CategoryQueries {
             """;
 
     // language=SQL
+    public static final String INSERT_ALL = """
+            insert into categories (
+                                    name, color, icon, type, user_id, parent_id,
+                                    created_at, updated_at)
+            values %s
+            returning id, name
+            """;
+
+    public static final String INSERT_ALL_ROW =
+            "(:name%1$d, :color%1$d, :icon%1$d, :type%1$d, :userId%1$d, :parentId%1$d, "
+                    + "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)";
+
+    // language=SQL
     public static final String UPDATE = """
             update categories
             set name = :name,
