@@ -56,7 +56,7 @@ public final class MerchantNameSimilarity {
     }
 
     static boolean fits(String first, String second) {
-        return weight(first, second) > 0;
+        return weight(first, second) > 0 || weight(second, first) > 0;
     }
 
     private static double weight(String group, String merchant) {
@@ -72,7 +72,7 @@ public final class MerchantNameSimilarity {
         return isAbbreviation(group, merchant) ? ABBREVIATION : 0;
     }
 
-    private static boolean isAbbreviation(String shorter, String longer) {
+    static boolean isAbbreviation(String shorter, String longer) {
         if (shorter.length() >= longer.length() || shorter.charAt(0) != longer.charAt(0)) {
             return false;
         }
