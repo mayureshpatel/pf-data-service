@@ -43,6 +43,7 @@ class ReportControllerTest extends BaseControllerTest {
     private static final String PARAM_END_DATE = "endDate";
     private static final String EXPLORE_URL = "/api/v1/reports/explore";
     private static final String PARAM_MEASURE = "measure";
+    private static final String UNKNOWN_VALUE = "NOPE";
     private static final String PARAM_COMPARE = "compare";
     private static final String MEASURE_SPENDING = "SPENDING";
     private static final String PARAM_GROUP_BY = "groupBy";
@@ -118,7 +119,7 @@ class ReportControllerTest extends BaseControllerTest {
         @DisplayName("GET /explore should return 400 for an unknown grouping")
         void explore_shouldReturn400ForUnknownGrouping() throws Exception {
             mockMvc.perform(get(EXPLORE_URL)
-                            .param(PARAM_MEASURE, MEASURE_SPENDING).param(PARAM_GROUP_BY, "NOPE")
+                            .param(PARAM_MEASURE, MEASURE_SPENDING).param(PARAM_GROUP_BY, UNKNOWN_VALUE)
                             .param(PARAM_START_DATE, JAN_1).param(PARAM_END_DATE, JAN_31))
                     .andExpect(status().isBadRequest());
         }
@@ -297,9 +298,9 @@ class ReportControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("GET /net-worth/breakdown should return 400 for an unknown grouping, comparison or measure")
         void breakdown_shouldReturn400ForAnUnknownGroupingComparisonOrMeasure() throws Exception {
-            mockMvc.perform(get(BREAKDOWN_URL).param(PARAM_GROUP_BY, "NOPE")).andExpect(status().isBadRequest());
-            mockMvc.perform(get(BREAKDOWN_URL).param(PARAM_COMPARE, "NOPE")).andExpect(status().isBadRequest());
-            mockMvc.perform(get(BREAKDOWN_URL).param("measure", "NOPE")).andExpect(status().isBadRequest());
+            mockMvc.perform(get(BREAKDOWN_URL).param(PARAM_GROUP_BY, UNKNOWN_VALUE)).andExpect(status().isBadRequest());
+            mockMvc.perform(get(BREAKDOWN_URL).param(PARAM_COMPARE, UNKNOWN_VALUE)).andExpect(status().isBadRequest());
+            mockMvc.perform(get(BREAKDOWN_URL).param(PARAM_MEASURE, UNKNOWN_VALUE)).andExpect(status().isBadRequest());
         }
 
         @Test

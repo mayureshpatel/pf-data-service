@@ -29,14 +29,14 @@ public class CategoryBatchService {
 
     static final String REASON_EXISTS = "Already exists";
     static final String REASON_DUPLICATE = "Duplicate in request";
-    private static final String DEFAULT_TYPE = CategoryType.EXPENSE.name();
+    static final String DEFAULT_TYPE = CategoryType.EXPENSE.name();
 
     private final CategoryRepository categoryRepository;
     private final UserRepository userRepository;
 
     @Transactional
     public CategoryBatchResultDto createBatch(Long userId, CategoryBatchRequest request) {
-        validate(request);
+        CategoryBatchValidator.validate(request);
         userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
@@ -56,10 +56,10 @@ public class CategoryBatchService {
             return;
         }
         String parentName = group.name().trim();
-        ParentPlan parent = state.parentsByName.get(key(parentName));
+        BatchParentPlan parent = state.parentsByName.get(key(parentName));
 
         if (parent == null) {
-            parent = ParentPlan.forNew(newParent(userId, group, parentName));
+            parent = BatchParentPlan.forNew(newParent(userId, group, parentName));
             state.parentsByName.put(key(parentName), parent);
             state.newParents.add(parent);
         } else {
@@ -70,7 +70,7 @@ public class CategoryBatchService {
     }
 
     private void planUnderParent(CategoryBatchGroup group, BatchState state) {
-        ParentPlan parent = state.parentsById.get(group.parentId());
+        BatchParentPlan parent = state.parentsById.get(group.parentId());
         if (parent == null) {
             throw state.subcategoryIds.contains(group.parentId())
                     ? new IllegalArgumentException("A subcategory cannot be a parent.")
@@ -80,7 +80,7 @@ public class CategoryBatchService {
         planSubs(parent, group, state);
     }
 
-    private void planSubs(ParentPlan parent, CategoryBatchGroup group, BatchState state) {
+    private void planSubs(BatchParentPlan parent, CategoryBatchGroup group, BatchState state) {
         for (String raw : group.subcategories() == null ? List.<String>of() : group.subcategories()) {
             if (raw != null && !raw.isBlank()) {
                 planSub(parent, raw.trim(), state);
@@ -88,7 +88,7 @@ public class CategoryBatchService {
         }
     }
 
-    private void planSub(ParentPlan parent, String subName, BatchState state) {
+    private void planSub(BatchParentPlan parent, String subName, BatchState state) {
         String subKey = key(subName);
         if (!parent.knownSubs.add(subKey)) {
             state.skip(subName, parent.name(), parent.newSubKeys.contains(subKey));
@@ -108,46 +108,11 @@ public class CategoryBatchService {
         }
 
         List<CategoryCreateRequest> subs = new ArrayList<>();
-        for (ParentPlan plan : state.touched) {
+        for (BatchParentPlan plan : state.touched) {
             plan.newSubNames.forEach(name -> subs.add(plan.subRequest(userId, name)));
         }
         if (!subs.isEmpty()) {
             categoryRepository.insertAll(subs);
-        }
-    }
-
-    private void validate(CategoryBatchRequest request) {
-        if (request == null || request.groups() == null || request.groups().isEmpty()) {
-            throw new IllegalArgumentException("At least one category group is required.");
-        }
-        if (request.groups().size() > CategoryBatchRequest.MAX_GROUPS) {
-            throw new IllegalArgumentException("A batch can contain at most "
-                    + CategoryBatchRequest.MAX_GROUPS + " category groups.");
-        }
-        if (request.totalNames() > CategoryBatchRequest.MAX_NAMES) {
-            throw new IllegalArgumentException("A batch can contain at most "
-                    + CategoryBatchRequest.MAX_NAMES + " category names in total.");
-        }
-        request.groups().forEach(this::validateGroup);
-    }
-
-    private void validateGroup(CategoryBatchGroup group) {
-        if (group == null || !group.isNamedUnlessAddingToAParent()) {
-            throw new IllegalArgumentException("Category name cannot be blank.");
-        }
-        requireLength(group.name());
-        if (group.subcategories() != null) {
-            group.subcategories().forEach(this::requireLength);
-        }
-        if (group.type() != null && !group.type().isBlank()) {
-            CategoryType.fromValue(group.type().trim());
-        }
-    }
-
-    private void requireLength(String name) {
-        if (name != null && name.trim().length() > CategoryBatchRequest.MAX_NAME_LENGTH) {
-            throw new IllegalArgumentException("Category name '" + name.trim() + "' must be at most "
-                    + CategoryBatchRequest.MAX_NAME_LENGTH + " characters.");
         }
     }
 
@@ -164,7 +129,7 @@ public class CategoryBatchService {
                 state.subcategoryIds.add(category.getId());
                 continue;
             }
-            ParentPlan plan = ParentPlan.forExisting(category,
+            BatchParentPlan plan = BatchParentPlan.forExisting(category,
                     subNamesByParent.computeIfAbsent(category.getId(), id -> new HashSet<>()));
             state.parentsByName.putIfAbsent(key(category.getName()), plan);
             state.parentsById.put(category.getId(), plan);
@@ -179,58 +144,5 @@ public class CategoryBatchService {
 
     private static String key(String name) {
         return name.trim().toLowerCase(Locale.ROOT);
-    }
-
-    private static final class ParentPlan {
-        private final CategoryCreateRequest request;
-        private final boolean isNew;
-        private final Set<String> knownSubs;
-        private final Set<String> newSubKeys = new HashSet<>();
-        private final List<String> newSubNames = new ArrayList<>();
-        private Long id;
-
-        private ParentPlan(CategoryCreateRequest request, Long id, boolean isNew, Set<String> knownSubs) {
-            this.request = request;
-            this.id = id;
-            this.isNew = isNew;
-            this.knownSubs = knownSubs;
-        }
-
-        private static ParentPlan forNew(CategoryCreateRequest request) {
-            return new ParentPlan(request, null, true, new HashSet<>());
-        }
-
-        private static ParentPlan forExisting(Category category, Set<String> knownSubs) {
-            CategoryCreateRequest request = CategoryCreateRequest.builder()
-                    .userId(category.getUserId()).name(category.getName()).type(category.getType())
-                    .color(category.getColor()).icon(category.getIcon()).build();
-            return new ParentPlan(request, category.getId(), false, knownSubs);
-        }
-
-        private String name() {
-            return request.getName();
-        }
-
-        private CategoryCreateRequest subRequest(Long userId, String subName) {
-            String type = request.getType() == null ? DEFAULT_TYPE : request.getType();
-            return CategoryCreateRequest.builder()
-                    .userId(userId).name(subName).type(type).color(request.getColor()).icon(request.getIcon())
-                    .parentId(id).build();
-        }
-    }
-
-    private static final class BatchState {
-        private final Map<String, ParentPlan> parentsByName = new HashMap<>();
-        private final Map<Long, ParentPlan> parentsById = new HashMap<>();
-        private final Set<Long> subcategoryIds = new HashSet<>();
-        private final List<ParentPlan> newParents = new ArrayList<>();
-        private final Set<ParentPlan> touched = new LinkedHashSet<>();
-        private final List<CategoryBatchSkippedDto> skipped = new ArrayList<>();
-        private int createdSubs;
-
-        private void skip(String name, String parentName, boolean duplicateInRequest) {
-            skipped.add(new CategoryBatchSkippedDto(name, parentName,
-                    duplicateInRequest ? REASON_DUPLICATE : REASON_EXISTS));
-        }
     }
 }
