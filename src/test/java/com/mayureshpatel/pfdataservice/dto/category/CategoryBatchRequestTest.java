@@ -40,4 +40,31 @@ class CategoryBatchRequestTest extends ValidatorTestBase {
 
         assertEquals(1, validator().validate(request).size());
     }
+
+    @Test
+    @DisplayName("should pass a group with no name when it adds to an existing parent")
+    void passesGroupUnderParent() {
+        CategoryBatchRequest request = new CategoryBatchRequest(List.of(
+                new CategoryBatchGroup(null, null, null, null, List.of("Groceries"), 7L)));
+
+        assertTrue(validator().validate(request).isEmpty());
+    }
+
+    @Test
+    @DisplayName("should fail a group with neither a name nor a parent")
+    void failsGroupWithNoNameAndNoParent() {
+        CategoryBatchRequest request = new CategoryBatchRequest(List.of(
+                new CategoryBatchGroup(" ", null, null, null, List.of("Groceries"), null)));
+
+        assertEquals(1, validator().validate(request).size());
+    }
+
+    @Test
+    @DisplayName("should fail a parent id that is not positive")
+    void failsNonPositiveParentId() {
+        CategoryBatchRequest request = new CategoryBatchRequest(List.of(
+                new CategoryBatchGroup(null, null, null, null, List.of("Groceries"), 0L)));
+
+        assertEquals(1, validator().validate(request).size());
+    }
 }

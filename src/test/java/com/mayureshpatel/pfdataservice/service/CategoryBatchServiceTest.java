@@ -6,6 +6,7 @@ import com.mayureshpatel.pfdataservice.dto.category.CategoryBatchGroup;
 import com.mayureshpatel.pfdataservice.dto.category.CategoryBatchRequest;
 import com.mayureshpatel.pfdataservice.dto.category.CategoryBatchResultDto;
 import com.mayureshpatel.pfdataservice.dto.category.CategoryCreateRequest;
+import com.mayureshpatel.pfdataservice.exception.ResourceNotFoundException;
 import com.mayureshpatel.pfdataservice.repository.category.CategoryRepository;
 import com.mayureshpatel.pfdataservice.repository.user.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -153,6 +154,67 @@ class CategoryBatchServiceTest {
         assertEquals("INCOME", sub.getType());
         assertEquals("#000000", sub.getColor());
         assertEquals("apple", sub.getIcon());
+    }
+
+    private static CategoryBatchGroup underParent(Long parentId, String... subs) {
+        return new CategoryBatchGroup(null, null, null, null, List.of(subs), parentId);
+    }
+
+    @Test
+    @DisplayName("should add subcategories under an existing parent given by id without reporting the parent")
+    void addsSubsUnderParentById() {
+        Category existing = Category.builder().id(7L).userId(USER_ID).name(FOOD).type("INCOME")
+                .color("#000000").icon("apple").build();
+        stubUserAndInserts(List.of(existing));
+
+        CategoryBatchResultDto result = service.createBatch(USER_ID, request(underParent(7L, GROCERIES, "Dining")));
+
+        assertEquals(2, result.createdCount());
+        assertEquals(0, result.createdParents());
+        assertEquals(2, result.createdSubcategories());
+        assertTrue(result.skipped().isEmpty());
+        List<CategoryCreateRequest> inserted = insertedRequests(2);
+        for (CategoryCreateRequest sub : inserted) {
+            assertEquals(7L, sub.getParentId());
+            assertEquals("INCOME", sub.getType());
+            assertEquals("#000000", sub.getColor());
+            assertEquals("apple", sub.getIcon());
+        }
+    }
+
+    @Test
+    @DisplayName("should skip a subcategory that already exists under the parent given by id")
+    void skipsExistingSubUnderParentById() {
+        Category parent = Category.builder().id(7L).userId(USER_ID).name(FOOD).type(EXPENSE).build();
+        Category sub = Category.builder().id(8L).userId(USER_ID).name(GROCERIES).type(EXPENSE).parentId(7L).build();
+        stubUserAndInserts(List.of(parent, sub));
+
+        CategoryBatchResultDto result = service.createBatch(USER_ID, request(underParent(7L, "groceries", "Dining")));
+
+        assertEquals(1, result.createdCount());
+        assertEquals(1, result.skipped().size());
+        assertEquals("groceries", result.skipped().get(0).name());
+        assertEquals(FOOD, result.skipped().get(0).parentName());
+    }
+
+    @Test
+    @DisplayName("should reject a parent id that is not one of the user's categories")
+    void rejectsUnknownParentId() {
+        stubUserAndInserts(List.of());
+
+        assertThrows(ResourceNotFoundException.class, () -> service.createBatch(USER_ID, request(underParent(99L, RENT))));
+        verify(categoryRepository, never()).insertAll(anyList());
+    }
+
+    @Test
+    @DisplayName("should reject a parent id that is itself a subcategory")
+    void rejectsSubcategoryAsParent() {
+        Category parent = Category.builder().id(7L).userId(USER_ID).name(FOOD).type(EXPENSE).build();
+        Category sub = Category.builder().id(8L).userId(USER_ID).name(GROCERIES).type(EXPENSE).parentId(7L).build();
+        stubUserAndInserts(List.of(parent, sub));
+
+        assertThrows(IllegalArgumentException.class, () -> service.createBatch(USER_ID, request(underParent(8L, RENT))));
+        verify(categoryRepository, never()).insertAll(anyList());
     }
 
     @Test
