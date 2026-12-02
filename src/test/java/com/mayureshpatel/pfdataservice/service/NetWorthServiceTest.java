@@ -261,6 +261,31 @@ class NetWorthServiceTest {
     }
 
     @Test
+    @DisplayName("should take interest and adjustments from what is left after deposits and withdrawals")
+    void shouldTakeInterestAndAdjustmentsFromWhatIsLeftAfterDepositsAndWithdrawals() {
+        when(netWorthRepository.findStoryFlows(eq(USER_ID), any(DateWindow.class))).thenReturn(Map.of(
+                CHECKING_ID, new StoryFlows(money("130"), money("50"), money("999"))));
+
+        NetWorthBreakdownDto dto = run(NetWorthGroupBy.ACCOUNT, List.of(), null, NetWorthCompare.NONE, null);
+
+        var story = group(dto, "1").story();
+        assertMoney("0", story.interestAndAdjustments());
+    }
+
+    @Test
+    @DisplayName("should show the balance change of a manual-balance account as interest and adjustments")
+    void shouldShowTheBalanceChangeOfAManualBalanceAccountAsInterestAndAdjustments() {
+        when(netWorthRepository.findMonthlyNetFlow(eq(USER_ID), any())).thenReturn(Map.of());
+
+        NetWorthBreakdownDto dto = run(NetWorthGroupBy.ACCOUNT, List.of(), null, NetWorthCompare.NONE, null);
+
+        var story = group(dto, "1").story();
+        assertEquals(0, story.openingBalance().compareTo(story.closingBalance()));
+        assertEquals(0, story.closingBalance().subtract(story.openingBalance())
+                .compareTo(story.deposits().subtract(story.withdrawals()).add(story.interestAndAdjustments())));
+    }
+
+    @Test
     @DisplayName("should total liquid cash from checking, savings and cash only")
     void shouldTotalLiquidCashFromCheckingSavingsAndCashOnly() {
         Account cash = account(4L, "Wallet", CASH, true, "20", LONG_AGO);
