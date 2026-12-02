@@ -14,7 +14,9 @@ public final class AccountQueries {
                    account_types.is_asset as account_type_is_asset,
                    currencies.code as currency_code,
                    currencies.name as currency_name,
-                   currencies.symbol as currency_symbol
+                   currencies.symbol as currency_symbol,
+                   (select count(*) from transactions counted
+                    where counted.account_id = accounts.id and counted.deleted_at is null) as transaction_count
             """;
 
     private static final String ENRICHED_FROM = """

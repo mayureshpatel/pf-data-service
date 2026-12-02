@@ -20,6 +20,7 @@ public record AccountDto(
         Long version,
         BalanceMode balanceMode,
         BigDecimal moneyIn,
-        BigDecimal gain
+        BigDecimal gain,
+        long transactionCount
 ) {
 }

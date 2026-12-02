@@ -79,6 +79,9 @@ public class AccountRowMapper extends JdbcMapperUtils implements RowMapper<Accou
         if (hasColumn(safePrefix + "latest_recorded_balance", availableColumns)) {
             builder.latestRecordedBalance(rs.getBigDecimal(safePrefix + "latest_recorded_balance"));
         }
+        if (hasColumn(safePrefix + "transaction_count", availableColumns)) {
+            builder.transactionCount(rs.getLong(safePrefix + "transaction_count"));
+        }
         if (hasColumn(safePrefix + "version", availableColumns)) {
             builder.version(rs.getLong(safePrefix + "version"));
         }
