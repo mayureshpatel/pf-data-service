@@ -6,6 +6,7 @@ import com.mayureshpatel.pfdataservice.domain.account.AccountType;
 import com.mayureshpatel.pfdataservice.dto.report.explore.DateWindow;
 import com.mayureshpatel.pfdataservice.dto.report.networth.NetWorthBreakdownDto;
 import com.mayureshpatel.pfdataservice.dto.report.networth.NetWorthCompare;
+import com.mayureshpatel.pfdataservice.dto.report.networth.NetWorthMeasure;
 import com.mayureshpatel.pfdataservice.dto.report.networth.NetWorthGroupBy;
 import com.mayureshpatel.pfdataservice.dto.report.networth.NetWorthGroupDto;
 import com.mayureshpatel.pfdataservice.dto.report.networth.NetWorthPointDto;
@@ -107,7 +108,7 @@ class NetWorthServiceTest {
     }
 
     private NetWorthBreakdownDto run(NetWorthGroupBy groupBy, List<Long> accountIds, String typeCode, NetWorthCompare compare, YearMonth asOf) {
-        return service.breakdown(USER_ID, AUG_1, TODAY, groupBy, accountIds, typeCode, compare, asOf, TODAY);
+        return service.breakdown(USER_ID, AUG_1, TODAY, groupBy, accountIds, typeCode, compare, NetWorthMeasure.NET_WORTH, asOf, TODAY);
     }
 
     private NetWorthBreakdownDto run() {
@@ -225,7 +226,7 @@ class NetWorthServiceTest {
     @Test
     @DisplayName("should ask for the whole months of the range so the story and the change cover the same days")
     void shouldAskForTheWholeMonthsOfTheRangeSoTheStoryAndTheChangeCoverTheSameDays() {
-        service.breakdown(USER_ID, LocalDate.of(2026, 8, 15), LocalDate.of(2026, 10, 3), NetWorthGroupBy.TYPE, List.of(), null, NetWorthCompare.NONE, null, TODAY);
+        service.breakdown(USER_ID, LocalDate.of(2026, 8, 15), LocalDate.of(2026, 10, 3), NetWorthGroupBy.TYPE, List.of(), null, NetWorthCompare.NONE, NetWorthMeasure.NET_WORTH, null, TODAY);
 
         verify(netWorthRepository).findIncomeExpense(eq(USER_ID), anyList(), eq(new DateWindow(
                 LocalDate.of(2026, 8, 1).atStartOfDay().atOffset(ZoneOffset.UTC),
@@ -286,6 +287,29 @@ class NetWorthServiceTest {
     }
 
     @Test
+    @DisplayName("should return only asset groups for the assets measure")
+    void shouldReturnOnlyAssetGroupsForTheAssetsMeasure() {
+        NetWorthBreakdownDto dto = service.breakdown(USER_ID, AUG_1, TODAY, NetWorthGroupBy.ACCOUNT, List.of(), null,
+                NetWorthCompare.NONE, NetWorthMeasure.ASSETS, null, TODAY);
+
+        assertEquals(List.of("ASSET"), dto.groups().stream().map(NetWorthGroupDto::kind).distinct().toList());
+        assertEquals(2, dto.groups().size());
+    }
+
+    @Test
+    @DisplayName("should return only debt groups for the debts measure and leave the cards unchanged")
+    void shouldReturnOnlyDebtGroupsForTheDebtsMeasureAndLeaveTheCardsUnchanged() {
+        NetWorthBreakdownDto all = run();
+
+        NetWorthBreakdownDto dto = service.breakdown(USER_ID, AUG_1, TODAY, NetWorthGroupBy.TYPE, List.of(), null,
+                NetWorthCompare.NONE, NetWorthMeasure.DEBTS, null, TODAY);
+
+        assertEquals(List.of("DEBT"), dto.groups().stream().map(NetWorthGroupDto::kind).toList());
+        assertEquals(all.summary(), dto.summary());
+        assertEquals(all.points(), dto.points());
+    }
+
+    @Test
     @DisplayName("should total liquid cash from checking, savings and cash only")
     void shouldTotalLiquidCashFromCheckingSavingsAndCashOnly() {
         Account cash = account(4L, "Wallet", CASH, true, "20", LONG_AGO);
@@ -323,13 +347,13 @@ class NetWorthServiceTest {
     @DisplayName("should compare a year ago with Feb 29 mapped to Feb 28")
     void shouldCompareAYearAgoWithFeb29MappedToFeb28() {
         NetWorthBreakdownDto dto = service.breakdown(USER_ID, LocalDate.of(2028, 3, 1), LocalDate.of(2028, 3, 31), NetWorthGroupBy.TYPE,
-                List.of(), null, NetWorthCompare.YEAR_AGO, null, LocalDate.of(2028, 4, 5));
+                List.of(), null, NetWorthCompare.YEAR_AGO, NetWorthMeasure.NET_WORTH, null, LocalDate.of(2028, 4, 5));
 
         assertEquals("a year ago", dto.comparison().label());
         assertEquals(LocalDate.of(2027, 3, 1), dto.comparison().start());
         assertEquals(LocalDate.of(2027, 3, 31), dto.comparison().end());
         LocalDate leapEnd = service.breakdown(USER_ID, LocalDate.of(2028, 2, 1), LocalDate.of(2028, 2, 29), NetWorthGroupBy.TYPE,
-                List.of(), null, NetWorthCompare.YEAR_AGO, null, LocalDate.of(2028, 4, 5)).comparison().end();
+                List.of(), null, NetWorthCompare.YEAR_AGO, NetWorthMeasure.NET_WORTH, null, LocalDate.of(2028, 4, 5)).comparison().end();
         assertEquals(LocalDate.of(2027, 2, 28), leapEnd);
     }
 
@@ -337,7 +361,7 @@ class NetWorthServiceTest {
     @DisplayName("should compare the previous period of the same length ending the day before the range")
     void shouldCompareThePreviousPeriodOfTheSameLengthEndingTheDayBeforeTheRange() {
         NetWorthBreakdownDto dto = service.breakdown(USER_ID, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30), NetWorthGroupBy.TYPE,
-                List.of(), null, NetWorthCompare.PREVIOUS_PERIOD, null, TODAY);
+                List.of(), null, NetWorthCompare.PREVIOUS_PERIOD, NetWorthMeasure.NET_WORTH, null, TODAY);
 
         assertEquals("the previous period", dto.comparison().label());
         assertEquals(LocalDate.of(2026, 8, 2), dto.comparison().start());
@@ -415,7 +439,7 @@ class NetWorthServiceTest {
     @DisplayName("should reject a reversed range, an unknown type and an asOf outside the range")
     void shouldRejectAReversedRangeAnUnknownTypeAndAnAsOfOutsideTheRange() {
         assertThrows(IllegalArgumentException.class, () -> service.breakdown(USER_ID, TODAY, AUG_1, NetWorthGroupBy.TYPE,
-                List.of(), null, NetWorthCompare.NONE, null, TODAY));
+                List.of(), null, NetWorthCompare.NONE, NetWorthMeasure.NET_WORTH, null, TODAY));
         assertThrows(IllegalArgumentException.class, () -> run(NetWorthGroupBy.ACCOUNT, List.of(), "NOPE", NetWorthCompare.NONE, null));
         assertThrows(IllegalArgumentException.class, () -> run(NetWorthGroupBy.TYPE, List.of(), null, NetWorthCompare.NONE, YearMonth.of(2025, 1)));
     }

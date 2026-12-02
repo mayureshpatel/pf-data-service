@@ -12,6 +12,7 @@ import com.mayureshpatel.pfdataservice.dto.report.explore.ExploreTrendDto;
 import com.mayureshpatel.pfdataservice.dto.report.explore.TrendGranularity;
 import com.mayureshpatel.pfdataservice.dto.report.networth.NetWorthBreakdownDto;
 import com.mayureshpatel.pfdataservice.dto.report.networth.NetWorthCompare;
+import com.mayureshpatel.pfdataservice.dto.report.networth.NetWorthMeasure;
 import com.mayureshpatel.pfdataservice.dto.report.networth.NetWorthGroupBy;
 import com.mayureshpatel.pfdataservice.security.WithCustomMockUser;
 import org.junit.jupiter.api.BeforeEach;
@@ -257,36 +258,36 @@ class ReportControllerTest extends BaseControllerTest {
         @Test
         @DisplayName("GET /net-worth/breakdown should bind every parameter")
         void breakdown_shouldBindEveryParameter() throws Exception {
-            when(netWorthService.breakdown(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(empty());
+            when(netWorthService.breakdown(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(empty());
 
             mockMvc.perform(get(BREAKDOWN_URL)
                             .param(PARAM_START_DATE, JAN_1).param(PARAM_END_DATE, JAN_31)
                             .param(PARAM_GROUP_BY, "ACCOUNT").param("accountIds", "3", "4").param("typeCode", "SAVINGS")
-                            .param(PARAM_COMPARE, "YEAR_AGO").param("asOf", "2026-01"))
+                            .param(PARAM_COMPARE, "YEAR_AGO").param("measure", "DEBTS").param("asOf", "2026-01"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.asOf").value("2026-01-31"));
 
             verify(netWorthService).breakdown(eq(USER_ID), eq(LocalDate.of(2026, 1, 1)), eq(LocalDate.of(2026, 1, 31)),
                     eq(NetWorthGroupBy.ACCOUNT), eq(List.of(3L, 4L)), eq("SAVINGS"), eq(NetWorthCompare.YEAR_AGO),
-                    eq(YearMonth.of(2026, 1)), any(LocalDate.class));
+                    eq(NetWorthMeasure.DEBTS), eq(YearMonth.of(2026, 1)), any(LocalDate.class));
         }
 
         @Test
         @DisplayName("GET /net-worth/breakdown should apply the defaults when nothing is given")
         void breakdown_shouldApplyTheDefaults() throws Exception {
-            when(netWorthService.breakdown(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(empty());
+            when(netWorthService.breakdown(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(empty());
             LocalDate today = LocalDate.now();
 
             mockMvc.perform(get(BREAKDOWN_URL)).andExpect(status().isOk());
 
             verify(netWorthService).breakdown(eq(USER_ID), eq(today.minusMonths(11).withDayOfMonth(1)), eq(today),
-                    eq(NetWorthGroupBy.TYPE), eq(List.of()), isNull(), eq(NetWorthCompare.NONE), isNull(), eq(today));
+                    eq(NetWorthGroupBy.TYPE), eq(List.of()), isNull(), eq(NetWorthCompare.NONE), eq(NetWorthMeasure.NET_WORTH), isNull(), eq(today));
         }
 
         @Test
         @DisplayName("GET /net-worth/breakdown should return 400 when the service rejects the input")
         void breakdown_shouldReturn400WhenTheServiceRejectsTheInput() throws Exception {
-            when(netWorthService.breakdown(any(), any(), any(), any(), any(), any(), any(), any(), any()))
+            when(netWorthService.breakdown(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                     .thenThrow(new IllegalArgumentException("The end date must not be before the start date."));
 
             mockMvc.perform(get(BREAKDOWN_URL).param(PARAM_START_DATE, JAN_31).param(PARAM_END_DATE, JAN_1))
@@ -294,20 +295,21 @@ class ReportControllerTest extends BaseControllerTest {
         }
 
         @Test
-        @DisplayName("GET /net-worth/breakdown should return 400 for an unknown grouping or comparison")
-        void breakdown_shouldReturn400ForAnUnknownGroupingOrComparison() throws Exception {
+        @DisplayName("GET /net-worth/breakdown should return 400 for an unknown grouping, comparison or measure")
+        void breakdown_shouldReturn400ForAnUnknownGroupingComparisonOrMeasure() throws Exception {
             mockMvc.perform(get(BREAKDOWN_URL).param(PARAM_GROUP_BY, "NOPE")).andExpect(status().isBadRequest());
             mockMvc.perform(get(BREAKDOWN_URL).param(PARAM_COMPARE, "NOPE")).andExpect(status().isBadRequest());
+            mockMvc.perform(get(BREAKDOWN_URL).param("measure", "NOPE")).andExpect(status().isBadRequest());
         }
 
         @Test
         @DisplayName("GET /net-worth/breakdown should scope the request to the authenticated user")
         void breakdown_shouldScopeTheRequestToTheAuthenticatedUser() throws Exception {
-            when(netWorthService.breakdown(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(empty());
+            when(netWorthService.breakdown(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(empty());
 
             mockMvc.perform(get(BREAKDOWN_URL)).andExpect(status().isOk());
 
-            verify(netWorthService).breakdown(eq(USER_ID), any(), any(), any(), any(), any(), any(), any(), any());
+            verify(netWorthService).breakdown(eq(USER_ID), any(), any(), any(), any(), any(), any(), any(), any(), any());
         }
     }
 }
