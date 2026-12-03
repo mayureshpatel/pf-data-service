@@ -162,6 +162,23 @@ class AccountRepositoryTest extends BaseRepositoryTest {
         }
 
         @Test
+        @DisplayName("should count an account's live transactions in the list query")
+        void shouldCountLiveTransactions() {
+            int busyId = accountRepository.insert(USER_1, AccountCreateRequest.builder()
+                    .name("Busy").type(TYPE_INVESTMENT).startingBalance(BigDecimal.ZERO).currencyCode(CURRENCY_USD).build());
+            int quietId = accountRepository.insert(USER_1, AccountCreateRequest.builder()
+                    .name("Quiet").type(TYPE_INVESTMENT).startingBalance(BigDecimal.ZERO).currencyCode(CURRENCY_USD).build());
+            insertTransaction(busyId, "EXPENSE", "5.00", false);
+            insertTransaction(busyId, "EXPENSE", "6.00", false);
+            insertTransaction(busyId, "EXPENSE", "7.00", true);
+
+            List<Account> accounts = accountRepository.findAllByUserId(USER_1);
+
+            assertEquals(2L, accounts.stream().filter(a -> a.getId() == busyId).findFirst().orElseThrow().getTransactionCount());
+            assertEquals(0L, accounts.stream().filter(a -> a.getId() == quietId).findFirst().orElseThrow().getTransactionCount());
+        }
+
+        @Test
         @DisplayName("should leave moneyIn null for a derived account")
         void shouldLeaveMoneyInNullForDerived() {
             List<Account> accounts = accountRepository.findAllByUserId(USER_1);

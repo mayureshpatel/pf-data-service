@@ -13,6 +13,7 @@ public record NetWorthBreakdownRequest(
         List<Long> accountIds,
         String typeCode,
         NetWorthCompare compare,
+        NetWorthMeasure measure,
         @DateTimeFormat(pattern = "yyyy-MM") YearMonth asOf
 ) {
 
@@ -30,6 +31,10 @@ public record NetWorthBreakdownRequest(
 
     public NetWorthCompare compareOrDefault() {
         return compare == null ? NetWorthCompare.NONE : compare;
+    }
+
+    public NetWorthMeasure measureOrDefault() {
+        return measure == null ? NetWorthMeasure.NET_WORTH : measure;
     }
 
     public List<Long> accountIdsOrEmpty() {

@@ -56,7 +56,7 @@ final class NetWorthGroupBuilder {
         BigDecimal opening = books.rawBalance(account, context.openingEnd());
         BigDecimal closing = books.rawBalance(account, context.monthEnds().get(context.monthEnds().size() - 1));
         StoryFlows shown = flows == null ? new StoryFlows(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO) : flows;
-        return new NetWorthStoryDto(opening, closing,
-                shown.deposits(), shown.withdrawals(), shown.interestAndAdjustments());
+        BigDecimal interestAndAdjustments = closing.subtract(opening).subtract(shown.deposits()).add(shown.withdrawals().abs());
+        return new NetWorthStoryDto(opening, closing, shown.deposits(), shown.withdrawals(), interestAndAdjustments);
     }
 }

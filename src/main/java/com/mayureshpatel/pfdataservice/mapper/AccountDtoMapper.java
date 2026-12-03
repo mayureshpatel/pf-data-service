@@ -43,7 +43,8 @@ public final class AccountDtoMapper {
                 account.getVersion(),
                 account.getBalanceMode(),
                 moneyIn,
-                gain
+                gain,
+                account.getTransactionCount()
         );
     }
 

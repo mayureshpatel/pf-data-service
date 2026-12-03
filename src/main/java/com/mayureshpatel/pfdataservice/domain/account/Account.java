@@ -32,6 +32,8 @@ public class Account {
     private final BalanceMode balanceMode = BalanceMode.DERIVED;
     private final BigDecimal moneyIn;
     private final BigDecimal latestRecordedBalance;
+    @Builder.Default
+    private final long transactionCount = 0L;
     @ToString.Exclude
     private final TableAudit audit;
 

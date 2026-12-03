@@ -58,7 +58,8 @@ class AccountControllerTest extends BaseControllerTest {
                     1L,
                     BalanceMode.DERIVED,
                     null,
-                    null
+                    null,
+                    12L
             );
 
             when(accountService.getAllAccountsByUserId(USER_ID)).thenReturn(List.of(accountDto));
@@ -70,7 +71,8 @@ class AccountControllerTest extends BaseControllerTest {
                     .andExpect(jsonPath("$[0].id").value(ACCOUNT_ID))
                     .andExpect(jsonPath("$[0].name").value("Checking Account"))
                     .andExpect(jsonPath("$[0].currentBalance").value(1000.00))
-                    .andExpect(jsonPath("$[0].bank").value("CAPITAL_ONE"));
+                    .andExpect(jsonPath("$[0].bank").value("CAPITAL_ONE"))
+                    .andExpect(jsonPath("$[0].transactionCount").value(12));
 
             verify(accountService).getAllAccountsByUserId(USER_ID);
         }

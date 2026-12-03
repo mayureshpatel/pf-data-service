@@ -4,6 +4,7 @@ import com.mayureshpatel.pfdataservice.domain.account.Account;
 import com.mayureshpatel.pfdataservice.dto.report.explore.DateWindow;
 import com.mayureshpatel.pfdataservice.dto.report.networth.NetWorthBreakdownDto;
 import com.mayureshpatel.pfdataservice.dto.report.networth.NetWorthCompare;
+import com.mayureshpatel.pfdataservice.dto.report.networth.NetWorthMeasure;
 import com.mayureshpatel.pfdataservice.dto.report.networth.NetWorthComparisonDto;
 import com.mayureshpatel.pfdataservice.dto.report.networth.NetWorthGroupBy;
 import com.mayureshpatel.pfdataservice.dto.report.networth.NetWorthMovedDto;
@@ -43,7 +44,7 @@ public class NetWorthService {
 
     public NetWorthBreakdownDto breakdown(Long userId, LocalDate startDate, LocalDate endDate, NetWorthGroupBy groupBy,
                                           List<Long> accountIds, String typeCode, NetWorthCompare compare,
-                                          YearMonth asOf, LocalDate today) {
+                                          NetWorthMeasure measure, YearMonth asOf, LocalDate today) {
         if (endDate.isBefore(startDate)) {
             throw new IllegalArgumentException("The end date must not be before the start date.");
         }
@@ -69,7 +70,9 @@ public class NetWorthService {
                 comparison(window, included, books),
                 NetWorthGroupBuilder.build(groupBy, included, books,
                         new NetWorthGroupBuilder.Context(monthEnds, openingEnd, asOfEnd, window == null ? null : window.monthEnd()),
-                        stories(userId, groupBy, included, rangeWindow)));
+                        stories(userId, groupBy, included, rangeWindow)).stream()
+                        .filter(group -> measure.includes(group.kind()))
+                        .toList());
     }
 
     private static YearMonth resolveAsOf(YearMonth asOf, YearMonth firstMonth, YearMonth lastMonth) {

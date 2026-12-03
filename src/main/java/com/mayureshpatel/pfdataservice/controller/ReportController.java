@@ -49,7 +49,7 @@ public class ReportController {
         return ResponseEntity.ok(netWorthService.breakdown(
                 userDetails.getId(), request.startDateOrDefault(today), request.endDateOrDefault(today),
                 request.groupByOrDefault(), request.accountIdsOrEmpty(), request.typeCode(),
-                request.compareOrDefault(), request.asOf(), today));
+                request.compareOrDefault(), request.measureOrDefault(), request.asOf(), today));
     }
 
     @Operation(summary = "Explore spending and income", description = "Any measure by any grouping under stacked filters, with an optional comparison period; transfers and adjustments are excluded")
