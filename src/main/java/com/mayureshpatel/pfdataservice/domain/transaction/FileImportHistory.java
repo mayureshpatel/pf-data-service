@@ -18,6 +18,7 @@ public class FileImportHistory {
     private Account account;
     private String fileName;
     private String fileHash;
+    private String contentHash;
     private int transactionCount;
 
     @ToString.Exclude

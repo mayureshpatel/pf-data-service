@@ -17,6 +17,6 @@ public record TransactionPreviewDto(
         TransactionType type,
         CategoryDto suggestedCategory,
         MerchantDto suggestedMerchant,
-        boolean duplicate
+        boolean alreadyImported
 ) {
 }

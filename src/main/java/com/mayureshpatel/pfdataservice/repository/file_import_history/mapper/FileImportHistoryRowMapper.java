@@ -35,6 +35,9 @@ public class FileImportHistoryRowMapper extends JdbcMapperUtils implements RowMa
         if (availableColumns.contains(safePrefix + "file_hash")) {
             builder.fileHash(rs.getString(safePrefix + "file_hash"));
         }
+        if (availableColumns.contains(safePrefix + "content_hash")) {
+            builder.contentHash(rs.getString(safePrefix + "content_hash"));
+        }
         if (availableColumns.contains(safePrefix + "transaction_count")) {
             builder.transactionCount(rs.getInt(safePrefix + "transaction_count"));
         }

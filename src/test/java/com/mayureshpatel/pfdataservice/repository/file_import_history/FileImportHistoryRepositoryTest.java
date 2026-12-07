@@ -10,6 +10,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 
+import org.springframework.dao.DuplicateKeyException;
+
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -36,7 +38,7 @@ class FileImportHistoryRepositoryTest extends BaseRepositoryTest {
                     .build();
 
             int newId = repository.insert(request);
-            Optional<FileImportHistory> result = repository.findByAccountIdAndFileHash(ACCOUNT_1, "hash123");
+            Optional<FileImportHistory> result = repository.findById((long) newId);
 
             assertTrue(result.isPresent());
             assertEquals("test.csv", result.get().getFileName());
@@ -46,8 +48,7 @@ class FileImportHistoryRepositoryTest extends BaseRepositoryTest {
         @Test
         @DisplayName("should find by ID")
         void shouldFindById() {
-            repository.insert(FileImportCreateRequest.builder().accountId(String.valueOf(ACCOUNT_1)).fileHash("h3").fileName("3.csv").build());
-            Long id = repository.findByAccountIdAndFileHash(ACCOUNT_1, "h3").get().getId();
+            Long id = (long) repository.insert(FileImportCreateRequest.builder().accountId(String.valueOf(ACCOUNT_1)).fileHash("h3").fileName("3.csv").build());
 
             Optional<FileImportHistory> result = repository.findById(id);
 
@@ -67,10 +68,51 @@ class FileImportHistoryRepositoryTest extends BaseRepositoryTest {
 
             int newId = repository.save(history);
 
-            FileImportHistory saved = repository.findByAccountIdAndFileHash(ACCOUNT_1, "h5").orElseThrow();
+            FileImportHistory saved = repository.findById((long) newId).orElseThrow();
             assertEquals("5.csv", saved.getFileName());
             assertEquals(3, saved.getTransactionCount());
             assertEquals(saved.getId(), (long) newId);
+        }
+    }
+
+    @Nested
+    @DisplayName("Fingerprints")
+    class FingerprintTests {
+        private FileImportHistory history(String fileHash, String contentHash) {
+            return FileImportHistory.builder()
+                    .account(Account.builder().id(ACCOUNT_1).build())
+                    .fileHash(fileHash)
+                    .contentHash(contentHash)
+                    .fileName("f.csv")
+                    .build();
+        }
+
+        @Test
+        @DisplayName("should match on either the file or the content fingerprint")
+        void shouldMatchEitherFingerprint() {
+            repository.save(history("file-a", "content-a"));
+
+            assertTrue(repository.existsByAccountIdAndFingerprint(ACCOUNT_1, "file-a", null));
+            assertTrue(repository.existsByAccountIdAndFingerprint(ACCOUNT_1, null, "content-a"));
+            assertFalse(repository.existsByAccountIdAndFingerprint(ACCOUNT_1, "file-b", "content-b"));
+        }
+
+        @Test
+        @DisplayName("should refuse a second record with the same file fingerprint")
+        void shouldRefuseSameFileHash() {
+            repository.save(history("file-a", "content-a"));
+            FileImportHistory again = history("file-a", "content-b");
+
+            assertThrows(DuplicateKeyException.class, () -> repository.save(again));
+        }
+
+        @Test
+        @DisplayName("should refuse a second record with the same content fingerprint")
+        void shouldRefuseSameContentHash() {
+            repository.save(history("file-a", "content-a"));
+            FileImportHistory again = history("file-b", "content-a");
+
+            assertThrows(DuplicateKeyException.class, () -> repository.save(again));
         }
     }
 }

@@ -202,15 +202,6 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
                 .toList();
     }
 
-    public List<Transaction> findExistingForDuplicateCheck(Long accountId, OffsetDateTime startDate, OffsetDateTime endDate) {
-        return jdbcClient.sql(TransactionQueries.FIND_EXISTING_FOR_DUPLICATE_CHECK)
-                .param(PARAM_ACCOUNT_ID, accountId)
-                .param(PARAM_START_DATE, startDate)
-                .param(PARAM_END_DATE, endDate)
-                .query(rowMapper)
-                .list();
-    }
-
     public int insert(TransactionCreateRequest request) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
 

@@ -109,7 +109,7 @@ class TransactionControllerTest extends BaseControllerTest {
             SaveTransactionRequest request = new SaveTransactionRequest(List.of(transaction), TEST_CSV_FILENAME, "hash123", 10L);
 
             when(transactionImportService.saveTransactions(eq(USER_ID), eq(ACCOUNT_ID), anyList(), eq(TEST_CSV_FILENAME), eq("hash123"), eq(false)))
-                    .thenReturn(new TransactionImportService.SaveOutcome(1, 0));
+                    .thenReturn(1);
 
             mockMvc.perform(post("/api/v1/accounts/{accountId}/transactions", ACCOUNT_ID)
                             .with(csrf())

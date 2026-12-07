@@ -74,7 +74,7 @@ class CsvImportMerchantOverrideIntegrationTest extends BaseIntegrationTest {
         OffsetDateTime second = OffsetDateTime.parse("2024-03-02T00:00:00Z");
         int linksBefore = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM merchant_description_links", Integer.class);
 
-        importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(first, MERCHANT_ID), row(second, null)), null, null, false);
+        importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(first, MERCHANT_ID), row(second, null)), "rows.csv", "rows-hash-1", false);
 
         assertEquals(MERCHANT_ID, merchantIdOf(first));
         assertNull(merchantIdOf(second));
@@ -83,7 +83,7 @@ class CsvImportMerchantOverrideIntegrationTest extends BaseIntegrationTest {
         Map<String, Long> matches = merchantService.findMatchingMerchantIds(USER_ID, List.of(DESCRIPTION));
         assertTrue(matches.isEmpty());
         OffsetDateTime third = OffsetDateTime.parse("2024-03-03T00:00:00Z");
-        importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(third, null)), null, null, false);
+        importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(third, null)), "rows.csv", "rows-hash-2", false);
         assertNull(merchantIdOf(third));
     }
 
@@ -99,7 +99,7 @@ class CsvImportMerchantOverrideIntegrationTest extends BaseIntegrationTest {
         OffsetDateTime date = OffsetDateTime.parse("2024-04-01T00:00:00Z");
 
         assertThrows(ResourceNotFoundException.class,
-                () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(date, OTHER_MERCHANT_ID)), null, null, false));
+                () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(date, OTHER_MERCHANT_ID)), "rows.csv", "rows-hash-3", false));
         assertEquals(0, jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM transactions WHERE account_id = ? AND date = ?", Integer.class, ACCOUNT_ID, date));
     }
@@ -152,9 +152,9 @@ class CsvImportMerchantOverrideIntegrationTest extends BaseIntegrationTest {
                 new SaveTransactionRequest(List.of(categorizedRow(foreignDate, 8984L)), "foreign.csv", "pf898-foreign-hash", ACCOUNT_ID, true),
                 new SaveTransactionRequest(List.of(categorizedRow(childDate, 8982L)), "child.csv", "pf898-child-hash", ACCOUNT_ID, true)));
 
-        assertEquals(new FileImportResultDto("parent.csv", FileImportStatus.FAILED, 0, 0,
+        assertEquals(new FileImportResultDto("parent.csv", FileImportStatus.FAILED, 0,
                 "Only subcategories can be assigned to imported transactions."), results.get(0));
-        assertEquals(new FileImportResultDto("foreign.csv", FileImportStatus.FAILED, 0, 0, "Category not found."), results.get(1));
+        assertEquals(new FileImportResultDto("foreign.csv", FileImportStatus.FAILED, 0, "Category not found."), results.get(1));
         assertEquals(FileImportStatus.IMPORTED, results.get(2).status());
         assertEquals(0, countOn(parentDate));
         assertEquals(0, countOn(foreignDate));
