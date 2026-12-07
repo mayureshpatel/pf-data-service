@@ -6,4 +6,8 @@ public class DuplicateImportException extends RuntimeException {
     public DuplicateImportException(String message) {
         super(message);
     }
+
+    public DuplicateImportException(String message, Throwable cause) {
+        super(message, cause);
+    }
 }

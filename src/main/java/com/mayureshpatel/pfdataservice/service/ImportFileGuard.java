@@ -40,7 +40,7 @@ public class ImportFileGuard {
             fileImportHistoryRepository.save(history);
         } catch (DuplicateKeyException e) {
             log.warn("Concurrent import of the same file rejected. Account ID: {}", account.getId());
-            throw new DuplicateImportException(ALREADY_IMPORTED);
+            throw new DuplicateImportException(ALREADY_IMPORTED, e);
         }
     }
 }

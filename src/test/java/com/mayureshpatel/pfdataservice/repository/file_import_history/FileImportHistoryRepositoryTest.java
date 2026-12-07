@@ -20,6 +20,9 @@ import static org.junit.jupiter.api.Assertions.*;
 @DisplayName("FileImportHistoryRepository Integration Tests (PostgreSQL)")
 class FileImportHistoryRepositoryTest extends BaseRepositoryTest {
 
+    private static final String FILE_HASH_A = "file-a";
+    private static final String CONTENT_HASH_A = "content-a";
+
     @Autowired
     private FileImportHistoryRepository repository;
 
@@ -90,18 +93,18 @@ class FileImportHistoryRepositoryTest extends BaseRepositoryTest {
         @Test
         @DisplayName("should match on either the file or the content fingerprint")
         void shouldMatchEitherFingerprint() {
-            repository.save(history("file-a", "content-a"));
+            repository.save(history(FILE_HASH_A, CONTENT_HASH_A));
 
-            assertTrue(repository.existsByAccountIdAndFingerprint(ACCOUNT_1, "file-a", null));
-            assertTrue(repository.existsByAccountIdAndFingerprint(ACCOUNT_1, null, "content-a"));
+            assertTrue(repository.existsByAccountIdAndFingerprint(ACCOUNT_1, FILE_HASH_A, null));
+            assertTrue(repository.existsByAccountIdAndFingerprint(ACCOUNT_1, null, CONTENT_HASH_A));
             assertFalse(repository.existsByAccountIdAndFingerprint(ACCOUNT_1, "file-b", "content-b"));
         }
 
         @Test
         @DisplayName("should refuse a second record with the same file fingerprint")
         void shouldRefuseSameFileHash() {
-            repository.save(history("file-a", "content-a"));
-            FileImportHistory again = history("file-a", "content-b");
+            repository.save(history(FILE_HASH_A, CONTENT_HASH_A));
+            FileImportHistory again = history(FILE_HASH_A, "content-b");
 
             assertThrows(DuplicateKeyException.class, () -> repository.save(again));
         }
@@ -109,8 +112,8 @@ class FileImportHistoryRepositoryTest extends BaseRepositoryTest {
         @Test
         @DisplayName("should refuse a second record with the same content fingerprint")
         void shouldRefuseSameContentHash() {
-            repository.save(history("file-a", "content-a"));
-            FileImportHistory again = history("file-b", "content-a");
+            repository.save(history(FILE_HASH_A, CONTENT_HASH_A));
+            FileImportHistory again = history("file-b", CONTENT_HASH_A);
 
             assertThrows(DuplicateKeyException.class, () -> repository.save(again));
         }

@@ -61,6 +61,9 @@ import static org.mockito.Mockito.*;
 @DisplayName("TransactionImportService Unit Tests")
 class TransactionImportServiceTest {
 
+    private static final String FILE_HASH = "hash";
+    private static final String ROWS_FILE = "rows.csv";
+
     @Mock
     private TransactionRepository transactionRepository;
     @Mock
@@ -380,7 +383,7 @@ class TransactionImportServiceTest {
             stubBalanceUpdateSuccess();
             when(merchantService.findMatchingMerchantIds(eq(USER_ID), any())).thenReturn(Map.of(DESCRIPTION_TEST, 1001L));
 
-            int result = importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(dto), IMPORT_FILENAME, "hash", false);
+            int result = importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(dto), IMPORT_FILENAME, FILE_HASH, false);
 
             assertEquals(1, result);
             verify(transactionRepository).insertAll(anyList());
@@ -400,7 +403,7 @@ class TransactionImportServiceTest {
             stubBalanceUpdateSuccess();
             when(merchantService.findMatchingMerchantIds(eq(USER_ID), any())).thenReturn(Map.of());
 
-            int result = importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(dto), IMPORT_FILENAME, "hash", false);
+            int result = importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(dto), IMPORT_FILENAME, FILE_HASH, false);
 
             assertEquals(1, result);
             verify(transactionRepository).insertAll(argThat(list -> list.get(0).getMerchantId() == null));
@@ -419,7 +422,7 @@ class TransactionImportServiceTest {
             stubBalanceUpdateSuccess();
             when(merchantService.findMatchingMerchantIds(eq(USER_ID), any())).thenReturn(Map.of("D1", 1001L));
 
-            int result = importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(dto1, dto2), IMPORT_FILENAME, "hash", false);
+            int result = importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(dto1, dto2), IMPORT_FILENAME, FILE_HASH, false);
 
             assertEquals(2, result);
             verify(transactionRepository).insertAll(argThat(list -> list.size() == 2));
@@ -444,7 +447,7 @@ class TransactionImportServiceTest {
             List<TransactionDto> rows = List.of(TransactionDto.builder().description("T").amount(BigDecimal.TEN).date(OffsetDateTime.now()).type(TransactionType.INCOME).build());
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
 
-            assertThrows(IllegalArgumentException.class, () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, rows, null, "hash", false));
+            assertThrows(IllegalArgumentException.class, () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, rows, null, FILE_HASH, false));
             assertThrows(IllegalArgumentException.class, () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, rows, IMPORT_FILENAME, null, false));
             verify(transactionRepository, never()).insertAll(any());
         }
@@ -455,7 +458,7 @@ class TransactionImportServiceTest {
             Account account = Account.builder().id(ACCOUNT_ID).userId(USER_ID).build();
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
 
-            int result = importService.saveTransactions(USER_ID, ACCOUNT_ID, Collections.emptyList(), "rows.csv", "rows-hash-1", false);
+            int result = importService.saveTransactions(USER_ID, ACCOUNT_ID, Collections.emptyList(), ROWS_FILE, "rows-hash-1", false);
 
             assertEquals(0, result);
             verify(transactionRepository, never()).insertAll(any());
@@ -495,7 +498,7 @@ class TransactionImportServiceTest {
             stubBalanceUpdateSuccess();
             when(merchantService.findMatchingMerchantIds(eq(USER_ID), any())).thenReturn(Map.of(DESCRIPTION_TEST, 1001L));
 
-            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(dto), IMPORT_FILENAME, "hash", false);
+            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(dto), IMPORT_FILENAME, FILE_HASH, false);
 
             verify(transactionRepository).insertAll(argThat(list ->
                     list.size() == 1 && Long.valueOf(42L).equals(list.get(0).getCategoryId())
@@ -529,7 +532,7 @@ class TransactionImportServiceTest {
             List<TransactionDto> rows = List.of(rowWithCategory(50L));
 
             ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class,
-                    () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, rows, "rows.csv", "rows-hash-2", true));
+                    () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, rows, ROWS_FILE, "rows-hash-2", true));
             assertEquals("Category not found.", e.getMessage());
             verify(transactionRepository, never()).insertAll(anyList());
         }
@@ -542,7 +545,7 @@ class TransactionImportServiceTest {
             List<TransactionDto> rows = List.of(rowWithCategory(51L));
 
             assertThrows(ResourceNotFoundException.class,
-                    () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, rows, "rows.csv", "rows-hash-3", true));
+                    () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, rows, ROWS_FILE, "rows-hash-3", true));
             verify(transactionRepository, never()).insertAll(anyList());
         }
 
@@ -554,7 +557,7 @@ class TransactionImportServiceTest {
             List<TransactionDto> rows = List.of(rowWithCategory(4L));
 
             ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class,
-                    () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, rows, "rows.csv", "rows-hash-4", true));
+                    () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, rows, ROWS_FILE, "rows-hash-4", true));
             assertEquals("Only subcategories can be assigned to imported transactions.", e.getMessage());
             verify(transactionRepository, never()).insertAll(anyList());
         }
@@ -573,7 +576,7 @@ class TransactionImportServiceTest {
                     .category(com.mayureshpatel.pfdataservice.dto.category.CategoryDto.builder().id(42L).build())
                     .build();
 
-            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(rowWithCategory(42L), second), "rows.csv", "rows-hash-5", true);
+            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(rowWithCategory(42L), second), ROWS_FILE, "rows-hash-5", true);
 
             verify(categoryRepository, times(1)).findById(42L);
             verify(transactionRepository).insertAll(argThat(list -> list.size() == 2));
@@ -606,7 +609,7 @@ class TransactionImportServiceTest {
             stubHappyPath();
             when(merchantService.findMatchingMerchantIds(eq(USER_ID), any())).thenReturn(Map.of(DESCRIPTION_TEST, 1001L));
 
-            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(DESCRIPTION_TEST, 77L)), "rows.csv", "rows-hash-6", false);
+            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(DESCRIPTION_TEST, 77L)), ROWS_FILE, "rows-hash-6", false);
 
             verify(transactionRepository).insertAll(argThat(list -> Long.valueOf(77L).equals(list.get(0).getMerchantId())));
             verify(merchantService, never()).recordDescriptionLink(anyLong(), anyLong(), anyString());
@@ -618,7 +621,7 @@ class TransactionImportServiceTest {
             stubHappyPath();
             when(merchantService.findMatchingMerchantIds(eq(USER_ID), any())).thenReturn(Map.of(DESCRIPTION_TEST, 1001L));
 
-            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(DESCRIPTION_TEST, null)), "rows.csv", "rows-hash-7", false);
+            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(DESCRIPTION_TEST, null)), ROWS_FILE, "rows-hash-7", false);
 
             verify(transactionRepository).insertAll(argThat(list -> Long.valueOf(1001L).equals(list.get(0).getMerchantId())));
         }
@@ -633,7 +636,7 @@ class TransactionImportServiceTest {
                     .keywords(List.of("KROGER")).matchType(MatchType.OR).priority(0).merchant(ruleMerchant).build()));
 
             importService.saveTransactions(USER_ID, ACCOUNT_ID,
-                    List.of(row("LINKED KROGER", null), row("KROGER #2", null), row("OTHER", null)), "rows.csv", "rows-hash", false);
+                    List.of(row("LINKED KROGER", null), row("KROGER #2", null), row("OTHER", null)), ROWS_FILE, "rows-hash", false);
 
             verify(transactionRepository).insertAll(argThat(list -> list.size() == 3
                     && Long.valueOf(1001L).equals(list.get(0).getMerchantId())
@@ -647,7 +650,7 @@ class TransactionImportServiceTest {
         void saveTransactions_merchantsReviewedWithMatchingRule_ignoresRulesAndKeepsClientMerchant() {
             stubHappyPath();
 
-            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row("KROGER #2", null)), "rows.csv", "rows-hash-8", true);
+            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row("KROGER #2", null)), ROWS_FILE, "rows-hash-8", true);
 
             verify(transactionRepository).insertAll(argThat(list -> list.size() == 1 && list.get(0).getMerchantId() == null));
             verifyNoInteractions(merchantRuleRepository);
@@ -658,7 +661,7 @@ class TransactionImportServiceTest {
         void saveTransactions_merchantsReviewedAndRowCleared_savesNoMerchant() {
             stubHappyPath();
 
-            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(DESCRIPTION_TEST, null)), "rows.csv", "rows-hash-9", true);
+            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(DESCRIPTION_TEST, null)), ROWS_FILE, "rows-hash-9", true);
 
             verify(transactionRepository).insertAll(argThat(list -> list.size() == 1 && list.get(0).getMerchantId() == null));
             verify(merchantService, never()).findMatchingMerchantIds(anyLong(), any());
@@ -669,7 +672,7 @@ class TransactionImportServiceTest {
         void saveTransactions_merchantsReviewedAndRowHasMerchant_savesThatMerchant() {
             stubHappyPath();
 
-            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(DESCRIPTION_TEST, 77L)), "rows.csv", "rows-hash-10", true);
+            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(DESCRIPTION_TEST, 77L)), ROWS_FILE, "rows-hash-10", true);
 
             verify(transactionRepository).insertAll(argThat(list -> Long.valueOf(77L).equals(list.get(0).getMerchantId())));
         }
@@ -682,7 +685,7 @@ class TransactionImportServiceTest {
             doThrow(new ResourceNotFoundException("Merchant not found.")).when(merchantService).requireOwnedMerchants(eq(USER_ID), any());
 
             assertThrows(ResourceNotFoundException.class,
-                    () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(DESCRIPTION_TEST, 999L)), "rows.csv", "rows-hash-11", false));
+                    () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(DESCRIPTION_TEST, 999L)), ROWS_FILE, "rows-hash-11", false));
             verify(transactionRepository, never()).insertAll(anyList());
         }
     }
