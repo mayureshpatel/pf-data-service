@@ -53,12 +53,16 @@ import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("TransactionImportService Unit Tests")
 class TransactionImportServiceTest {
+
+    private static final String FILE_HASH = "hash";
+    private static final String ROWS_FILE = "rows.csv";
 
     @Mock
     private TransactionRepository transactionRepository;
@@ -90,7 +94,7 @@ class TransactionImportServiceTest {
         importService = new TransactionImportService(transactionRepository, accountRepository, categoryRepository,
                 parserFactory, categorizer, categoryRuleRepository,
                 new ImportMerchantResolver(merchantService, merchantRuleRepository, new RuleMatcher()), accountBalanceUpdateService,
-                new ImportDuplicateDetector(transactionRepository, fileImportHistoryRepository), self);
+                new ImportFileGuard(fileImportHistoryRepository), self);
     }
 
     private static final Long USER_ID = 1L;
@@ -330,29 +334,28 @@ class TransactionImportServiceTest {
         }
 
         @Test
-        @DisplayName("previewTransactions_rowMatchingSavedTransaction_isFlaggedDuplicate")
-        void previewTransactions_rowMatchingSavedTransaction_isFlaggedDuplicate() {
+        @DisplayName("previewTransactions_knownStatement_everyRowFlaggedAlreadyImported")
+        void previewTransactions_knownStatement_everyRowFlaggedAlreadyImported() {
             OffsetDateTime date = OffsetDateTime.parse("2026-10-01T00:00:00Z");
-            stubParsedRows(row(DESCRIPTION_COFFEE, date, AMOUNT_FIVE), row("LUNCH", date, "9.00"));
-            when(transactionRepository.findExistingForDuplicateCheck(eq(ACCOUNT_ID), any(), any()))
-                    .thenReturn(List.of(row(DESCRIPTION_COFFEE, date, "5.0")));
+            stubParsedRows(row(DESCRIPTION_COFFEE, date, AMOUNT_FIVE), row(DESCRIPTION_COFFEE, date, AMOUNT_FIVE));
+            when(fileImportHistoryRepository.existsByAccountIdAndFingerprint(eq(ACCOUNT_ID), isNull(), anyString()))
+                    .thenReturn(true);
 
             List<TransactionPreviewDto> result = importService.previewTransactions(USER_ID, ACCOUNT_ID, BANK_STANDARD, new ByteArrayInputStream(new byte[0]), TEST_CSV_FILENAME);
 
-            assertTrue(result.get(0).duplicate());
-            assertFalse(result.get(1).duplicate());
+            assertEquals(2, result.size());
+            assertTrue(result.stream().allMatch(TransactionPreviewDto::alreadyImported));
         }
 
         @Test
-        @DisplayName("previewTransactions_repeatedRowInSameFile_secondIsFlaggedDuplicate")
-        void previewTransactions_repeatedRowInSameFile_secondIsFlaggedDuplicate() {
+        @DisplayName("previewTransactions_repeatedRowInNewFile_neitherFlagged")
+        void previewTransactions_repeatedRowInNewFile_neitherFlagged() {
             OffsetDateTime date = OffsetDateTime.parse("2026-10-01T00:00:00Z");
             stubParsedRows(row(DESCRIPTION_COFFEE, date, AMOUNT_FIVE), row(DESCRIPTION_COFFEE, date, AMOUNT_FIVE));
 
             List<TransactionPreviewDto> result = importService.previewTransactions(USER_ID, ACCOUNT_ID, BANK_STANDARD, new ByteArrayInputStream(new byte[0]), TEST_CSV_FILENAME);
 
-            assertFalse(result.get(0).duplicate());
-            assertTrue(result.get(1).duplicate());
+            assertTrue(result.stream().noneMatch(TransactionPreviewDto::alreadyImported));
         }
 
         @Test
@@ -371,18 +374,16 @@ class TransactionImportServiceTest {
     @DisplayName("saveTransactions")
     class SaveTransactionsTests {
         @Test
-        @DisplayName("should save unique transactions and update account balance")
+        @DisplayName("should save transactions and update account balance")
         void shouldSaveAndBalance() {
             Account account = Account.builder().id(ACCOUNT_ID).userId(USER_ID).currentBalance(BigDecimal.ZERO).version(1L).build();
             TransactionDto dto = TransactionDto.builder().description(DESCRIPTION_TEST).amount(BigDecimal.TEN).date(OffsetDateTime.now()).type(TransactionType.INCOME).build();
 
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
             stubBalanceUpdateSuccess();
-            when(fileImportHistoryRepository.findByAccountIdAndFileHash(anyLong(), anyString())).thenReturn(Optional.empty());
-            when(transactionRepository.findExistingForDuplicateCheck(anyLong(), any(), any())).thenReturn(List.of());
             when(merchantService.findMatchingMerchantIds(eq(USER_ID), any())).thenReturn(Map.of(DESCRIPTION_TEST, 1001L));
 
-            int result = importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(dto), IMPORT_FILENAME, "hash", false).saved();
+            int result = importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(dto), IMPORT_FILENAME, FILE_HASH, false);
 
             assertEquals(1, result);
             verify(transactionRepository).insertAll(anyList());
@@ -400,11 +401,9 @@ class TransactionImportServiceTest {
 
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
             stubBalanceUpdateSuccess();
-            when(fileImportHistoryRepository.findByAccountIdAndFileHash(anyLong(), anyString())).thenReturn(Optional.empty());
-            when(transactionRepository.findExistingForDuplicateCheck(anyLong(), any(), any())).thenReturn(List.of());
             when(merchantService.findMatchingMerchantIds(eq(USER_ID), any())).thenReturn(Map.of());
 
-            int result = importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(dto), IMPORT_FILENAME, "hash", false).saved();
+            int result = importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(dto), IMPORT_FILENAME, FILE_HASH, false);
 
             assertEquals(1, result);
             verify(transactionRepository).insertAll(argThat(list -> list.get(0).getMerchantId() == null));
@@ -412,8 +411,8 @@ class TransactionImportServiceTest {
         }
 
         @Test
-        @DisplayName("should skip duplicates in database and batch")
-        void shouldDetectBatchDuplicates() {
+        @DisplayName("should save every row, including identical ones")
+        void shouldSaveIdenticalRows() {
             Account account = Account.builder().id(ACCOUNT_ID).userId(USER_ID).currentBalance(BigDecimal.ZERO).build();
             OffsetDateTime now = OffsetDateTime.now();
             TransactionDto dto1 = TransactionDto.builder().description("D1").amount(BigDecimal.TEN).date(now).type(TransactionType.INCOME).build();
@@ -421,15 +420,12 @@ class TransactionImportServiceTest {
 
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
             stubBalanceUpdateSuccess();
-            when(transactionRepository.findExistingForDuplicateCheck(anyLong(), any(), any())).thenReturn(List.of());
             when(merchantService.findMatchingMerchantIds(eq(USER_ID), any())).thenReturn(Map.of("D1", 1001L));
 
-            TransactionImportService.SaveOutcome outcome = importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(dto1, dto2), null, null, false);
-            int result = outcome.saved();
+            int result = importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(dto1, dto2), IMPORT_FILENAME, FILE_HASH, false);
 
-            assertEquals(1, result);
-            assertEquals(1, outcome.duplicates());
-            verify(transactionRepository).insertAll(argThat(list -> list.size() == 1));
+            assertEquals(2, result);
+            verify(transactionRepository).insertAll(argThat(list -> list.size() == 2));
         }
 
         @Test
@@ -437,28 +433,23 @@ class TransactionImportServiceTest {
         void shouldThrowOnDuplicateHash() {
             Account account = Account.builder().id(ACCOUNT_ID).userId(USER_ID).build();
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
-            when(fileImportHistoryRepository.findByAccountIdAndFileHash(anyLong(), eq("existing"))).thenReturn(Optional.of(FileImportHistory.builder().build()));
+            when(fileImportHistoryRepository.existsByAccountIdAndFingerprint(eq(ACCOUNT_ID), eq("existing"), anyString())).thenReturn(true);
+            TransactionDto dto = TransactionDto.builder().description("D1").amount(BigDecimal.TEN).date(OffsetDateTime.now()).type(TransactionType.INCOME).build();
 
-            assertThrows(DuplicateImportException.class, () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(), IMPORT_FILENAME, "existing", false));
+            assertThrows(DuplicateImportException.class, () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(dto), IMPORT_FILENAME, "existing", false));
+            verify(transactionRepository, never()).insertAll(any());
         }
 
         @Test
-        @DisplayName("should handle null fileName or fileHash separately")
-        void shouldHandlePartialFileMetadata() {
+        @DisplayName("should refuse to save without a file name or fingerprint")
+        void shouldRequireFileMetadata() {
             Account account = Account.builder().id(ACCOUNT_ID).userId(USER_ID).build();
-            TransactionDto dto = TransactionDto.builder().description("T").amount(BigDecimal.TEN).date(OffsetDateTime.now()).type(TransactionType.INCOME).build();
-
+            List<TransactionDto> rows = List.of(TransactionDto.builder().description("T").amount(BigDecimal.TEN).date(OffsetDateTime.now()).type(TransactionType.INCOME).build());
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
-            stubBalanceUpdateSuccess();
-            when(transactionRepository.findExistingForDuplicateCheck(anyLong(), any(), any())).thenReturn(List.of());
-            when(merchantService.findMatchingMerchantIds(eq(USER_ID), any())).thenReturn(Map.of("T", 1001L));
 
-            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(dto), null, "hash", false);
-            verify(fileImportHistoryRepository, never()).save(any());
-
-            reset(fileImportHistoryRepository);
-            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(dto), IMPORT_FILENAME, null, false);
-            verify(fileImportHistoryRepository, never()).save(any());
+            assertThrows(IllegalArgumentException.class, () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, rows, null, FILE_HASH, false));
+            assertThrows(IllegalArgumentException.class, () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, rows, IMPORT_FILENAME, null, false));
+            verify(transactionRepository, never()).insertAll(any());
         }
 
         @Test
@@ -467,27 +458,7 @@ class TransactionImportServiceTest {
             Account account = Account.builder().id(ACCOUNT_ID).userId(USER_ID).build();
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
 
-            int result = importService.saveTransactions(USER_ID, ACCOUNT_ID, Collections.emptyList(), null, null, false).saved();
-
-            assertEquals(0, result);
-            verify(transactionRepository, never()).insertAll(any());
-        }
-
-        @Test
-        @DisplayName("should skip if transaction exists in database")
-        void shouldSkipOnDatabaseMatch() {
-            Account account = Account.builder().id(ACCOUNT_ID).userId(USER_ID).currentBalance(BigDecimal.ZERO).build();
-            TransactionDto dto = TransactionDto.builder().description("D1").amount(BigDecimal.TEN).date(OffsetDateTime.now()).type(TransactionType.INCOME).build();
-
-            when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
-
-            Transaction mockExisting = Transaction.builder()
-                    .transactionDate(dto.date()).amount(dto.amount()).description(dto.description()).type(TransactionType.INCOME)
-                    .build();
-            when(transactionRepository.findExistingForDuplicateCheck(anyLong(), any(), any())).thenReturn(List.of(mockExisting));
-            when(merchantService.findMatchingMerchantIds(eq(USER_ID), any())).thenReturn(Map.of("D1", 1001L));
-
-            int result = importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(dto), null, null, false).saved();
+            int result = importService.saveTransactions(USER_ID, ACCOUNT_ID, Collections.emptyList(), ROWS_FILE, "rows-hash-1", false);
 
             assertEquals(0, result);
             verify(transactionRepository, never()).insertAll(any());
@@ -525,10 +496,9 @@ class TransactionImportServiceTest {
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
             when(categoryRepository.findById(42L)).thenReturn(Optional.of(Category.builder().id(42L).userId(USER_ID).parentId(4L).build()));
             stubBalanceUpdateSuccess();
-            when(transactionRepository.findExistingForDuplicateCheck(anyLong(), any(), any())).thenReturn(List.of());
             when(merchantService.findMatchingMerchantIds(eq(USER_ID), any())).thenReturn(Map.of(DESCRIPTION_TEST, 1001L));
 
-            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(dto), null, null, false);
+            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(dto), IMPORT_FILENAME, FILE_HASH, false);
 
             verify(transactionRepository).insertAll(argThat(list ->
                     list.size() == 1 && Long.valueOf(42L).equals(list.get(0).getCategoryId())
@@ -562,7 +532,7 @@ class TransactionImportServiceTest {
             List<TransactionDto> rows = List.of(rowWithCategory(50L));
 
             ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class,
-                    () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, rows, null, null, true));
+                    () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, rows, ROWS_FILE, "rows-hash-2", true));
             assertEquals("Category not found.", e.getMessage());
             verify(transactionRepository, never()).insertAll(anyList());
         }
@@ -575,7 +545,7 @@ class TransactionImportServiceTest {
             List<TransactionDto> rows = List.of(rowWithCategory(51L));
 
             assertThrows(ResourceNotFoundException.class,
-                    () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, rows, null, null, true));
+                    () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, rows, ROWS_FILE, "rows-hash-3", true));
             verify(transactionRepository, never()).insertAll(anyList());
         }
 
@@ -587,7 +557,7 @@ class TransactionImportServiceTest {
             List<TransactionDto> rows = List.of(rowWithCategory(4L));
 
             ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class,
-                    () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, rows, null, null, true));
+                    () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, rows, ROWS_FILE, "rows-hash-4", true));
             assertEquals("Only subcategories can be assigned to imported transactions.", e.getMessage());
             verify(transactionRepository, never()).insertAll(anyList());
         }
@@ -598,7 +568,6 @@ class TransactionImportServiceTest {
             stubAccount();
             stubBalanceUpdateSuccess();
             when(categoryRepository.findById(42L)).thenReturn(Optional.of(Category.builder().id(42L).userId(USER_ID).parentId(4L).build()));
-            when(transactionRepository.findExistingForDuplicateCheck(anyLong(), any(), any())).thenReturn(List.of());
             TransactionDto second = TransactionDto.builder()
                     .description("other")
                     .amount(BigDecimal.ONE)
@@ -607,7 +576,7 @@ class TransactionImportServiceTest {
                     .category(com.mayureshpatel.pfdataservice.dto.category.CategoryDto.builder().id(42L).build())
                     .build();
 
-            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(rowWithCategory(42L), second), null, null, true);
+            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(rowWithCategory(42L), second), ROWS_FILE, "rows-hash-5", true);
 
             verify(categoryRepository, times(1)).findById(42L);
             verify(transactionRepository).insertAll(argThat(list -> list.size() == 2));
@@ -631,7 +600,6 @@ class TransactionImportServiceTest {
             Account account = Account.builder().id(ACCOUNT_ID).userId(USER_ID).currentBalance(BigDecimal.ZERO).version(1L).build();
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
             stubBalanceUpdateSuccess();
-            when(transactionRepository.findExistingForDuplicateCheck(anyLong(), any(), any())).thenReturn(List.of());
             return account;
         }
 
@@ -641,7 +609,7 @@ class TransactionImportServiceTest {
             stubHappyPath();
             when(merchantService.findMatchingMerchantIds(eq(USER_ID), any())).thenReturn(Map.of(DESCRIPTION_TEST, 1001L));
 
-            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(DESCRIPTION_TEST, 77L)), null, null, false);
+            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(DESCRIPTION_TEST, 77L)), ROWS_FILE, "rows-hash-6", false);
 
             verify(transactionRepository).insertAll(argThat(list -> Long.valueOf(77L).equals(list.get(0).getMerchantId())));
             verify(merchantService, never()).recordDescriptionLink(anyLong(), anyLong(), anyString());
@@ -653,7 +621,7 @@ class TransactionImportServiceTest {
             stubHappyPath();
             when(merchantService.findMatchingMerchantIds(eq(USER_ID), any())).thenReturn(Map.of(DESCRIPTION_TEST, 1001L));
 
-            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(DESCRIPTION_TEST, null)), null, null, false);
+            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(DESCRIPTION_TEST, null)), ROWS_FILE, "rows-hash-7", false);
 
             verify(transactionRepository).insertAll(argThat(list -> Long.valueOf(1001L).equals(list.get(0).getMerchantId())));
         }
@@ -668,7 +636,7 @@ class TransactionImportServiceTest {
                     .keywords(List.of("KROGER")).matchType(MatchType.OR).priority(0).merchant(ruleMerchant).build()));
 
             importService.saveTransactions(USER_ID, ACCOUNT_ID,
-                    List.of(row("LINKED KROGER", null), row("KROGER #2", null), row("OTHER", null)), null, null, false);
+                    List.of(row("LINKED KROGER", null), row("KROGER #2", null), row("OTHER", null)), ROWS_FILE, "rows-hash", false);
 
             verify(transactionRepository).insertAll(argThat(list -> list.size() == 3
                     && Long.valueOf(1001L).equals(list.get(0).getMerchantId())
@@ -682,7 +650,7 @@ class TransactionImportServiceTest {
         void saveTransactions_merchantsReviewedWithMatchingRule_ignoresRulesAndKeepsClientMerchant() {
             stubHappyPath();
 
-            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row("KROGER #2", null)), null, null, true);
+            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row("KROGER #2", null)), ROWS_FILE, "rows-hash-8", true);
 
             verify(transactionRepository).insertAll(argThat(list -> list.size() == 1 && list.get(0).getMerchantId() == null));
             verifyNoInteractions(merchantRuleRepository);
@@ -693,7 +661,7 @@ class TransactionImportServiceTest {
         void saveTransactions_merchantsReviewedAndRowCleared_savesNoMerchant() {
             stubHappyPath();
 
-            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(DESCRIPTION_TEST, null)), null, null, true);
+            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(DESCRIPTION_TEST, null)), ROWS_FILE, "rows-hash-9", true);
 
             verify(transactionRepository).insertAll(argThat(list -> list.size() == 1 && list.get(0).getMerchantId() == null));
             verify(merchantService, never()).findMatchingMerchantIds(anyLong(), any());
@@ -704,7 +672,7 @@ class TransactionImportServiceTest {
         void saveTransactions_merchantsReviewedAndRowHasMerchant_savesThatMerchant() {
             stubHappyPath();
 
-            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(DESCRIPTION_TEST, 77L)), null, null, true);
+            importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(DESCRIPTION_TEST, 77L)), ROWS_FILE, "rows-hash-10", true);
 
             verify(transactionRepository).insertAll(argThat(list -> Long.valueOf(77L).equals(list.get(0).getMerchantId())));
         }
@@ -717,7 +685,7 @@ class TransactionImportServiceTest {
             doThrow(new ResourceNotFoundException("Merchant not found.")).when(merchantService).requireOwnedMerchants(eq(USER_ID), any());
 
             assertThrows(ResourceNotFoundException.class,
-                    () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(DESCRIPTION_TEST, 999L)), null, null, false));
+                    () -> importService.saveTransactions(USER_ID, ACCOUNT_ID, List.of(row(DESCRIPTION_TEST, 999L)), ROWS_FILE, "rows-hash-11", false));
             verify(transactionRepository, never()).insertAll(anyList());
         }
     }
@@ -737,13 +705,13 @@ class TransactionImportServiceTest {
             when(self.saveTransactions(USER_ID, ACCOUNT_ID, first.transactions(), FILE_A, HASH_A, false))
                     .thenThrow(new DuplicateImportException("This file has already been imported."));
             when(self.saveTransactions(USER_ID, ACCOUNT_ID, second.transactions(), FILE_B, HASH_B, false))
-                    .thenReturn(new TransactionImportService.SaveOutcome(3, 2));
+                    .thenReturn(3);
 
             List<FileImportResultDto> results = importService.saveBulkTransactions(USER_ID, List.of(first, second));
 
             assertEquals(2, results.size());
-            assertEquals(new FileImportResultDto(FILE_A, FileImportStatus.SKIPPED_ALREADY_IMPORTED, 0, 0, null), results.get(0));
-            assertEquals(new FileImportResultDto(FILE_B, FileImportStatus.IMPORTED, 3, 2, null), results.get(1));
+            assertEquals(new FileImportResultDto(FILE_A, FileImportStatus.SKIPPED_ALREADY_IMPORTED, 0, null), results.get(0));
+            assertEquals(new FileImportResultDto(FILE_B, FileImportStatus.IMPORTED, 3, null), results.get(1));
             verify(self).saveTransactions(USER_ID, ACCOUNT_ID, second.transactions(), FILE_B, HASH_B, false);
         }
 
@@ -752,7 +720,7 @@ class TransactionImportServiceTest {
         void saveBulkTransactions_merchantsReviewedFlag_isPassedThrough() {
             SaveTransactionRequest reviewed = new SaveTransactionRequest(List.of(), FILE_A, HASH_A, ACCOUNT_ID, true);
             when(self.saveTransactions(USER_ID, ACCOUNT_ID, List.of(), FILE_A, HASH_A, true))
-                    .thenReturn(new TransactionImportService.SaveOutcome(1, 0));
+                    .thenReturn(1);
 
             List<FileImportResultDto> results = importService.saveBulkTransactions(USER_ID, List.of(reviewed));
 
@@ -780,12 +748,12 @@ class TransactionImportServiceTest {
             when(self.saveTransactions(USER_ID, ACCOUNT_ID, List.of(), FILE_A, HASH_A, false))
                     .thenThrow(new ResourceNotFoundException("Account not found with ID: 10"));
             when(self.saveTransactions(USER_ID, ACCOUNT_ID, List.of(), FILE_B, HASH_B, false))
-                    .thenReturn(new TransactionImportService.SaveOutcome(1, 0));
+                    .thenReturn(1);
 
             List<FileImportResultDto> results = importService.saveBulkTransactions(USER_ID, List.of(request(FILE_A), request(FILE_B)));
 
-            assertEquals(new FileImportResultDto(FILE_A, FileImportStatus.FAILED, 0, 0, "Account not found with ID: 10"), results.get(0));
-            assertEquals(new FileImportResultDto(FILE_B, FileImportStatus.IMPORTED, 1, 0, null), results.get(1));
+            assertEquals(new FileImportResultDto(FILE_A, FileImportStatus.FAILED, 0, "Account not found with ID: 10"), results.get(0));
+            assertEquals(new FileImportResultDto(FILE_B, FileImportStatus.IMPORTED, 1, null), results.get(1));
         }
 
         @Test
@@ -798,8 +766,8 @@ class TransactionImportServiceTest {
 
             List<FileImportResultDto> results = importService.saveBulkTransactions(USER_ID, List.of(request(FILE_A), request(FILE_B)));
 
-            assertEquals(new FileImportResultDto(FILE_A, FileImportStatus.FAILED, 0, 0, "Could not import this file."), results.get(0));
-            assertEquals(new FileImportResultDto(FILE_B, FileImportStatus.FAILED, 0, 0, "Could not import this file."), results.get(1));
+            assertEquals(new FileImportResultDto(FILE_A, FileImportStatus.FAILED, 0, "Could not import this file."), results.get(0));
+            assertEquals(new FileImportResultDto(FILE_B, FileImportStatus.FAILED, 0, "Could not import this file."), results.get(1));
         }
 
         @Test
@@ -821,10 +789,8 @@ class TransactionImportServiceTest {
         void findAlreadyImported_returnsOnlyHashesInHistory() {
             Account account = Account.builder().id(ACCOUNT_ID).userId(USER_ID).build();
             when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
-            when(fileImportHistoryRepository.findByAccountIdAndFileHash(ACCOUNT_ID, "seen"))
-                    .thenReturn(Optional.of(FileImportHistory.builder().build()));
-            when(fileImportHistoryRepository.findByAccountIdAndFileHash(ACCOUNT_ID, "new"))
-                    .thenReturn(Optional.empty());
+            when(fileImportHistoryRepository.existsByAccountIdAndFingerprint(ACCOUNT_ID, "seen", null)).thenReturn(true);
+            when(fileImportHistoryRepository.existsByAccountIdAndFingerprint(ACCOUNT_ID, "new", null)).thenReturn(false);
             ImportHashCheckRequest seen = new ImportHashCheckRequest(ACCOUNT_ID, "seen");
             ImportHashCheckRequest fresh = new ImportHashCheckRequest(ACCOUNT_ID, "new");
 

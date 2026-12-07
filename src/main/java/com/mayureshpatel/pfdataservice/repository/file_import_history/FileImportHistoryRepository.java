@@ -11,6 +11,7 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
 
+import java.sql.Types;
 import java.util.Optional;
 
 @Repository
@@ -28,12 +29,13 @@ public class FileImportHistoryRepository implements JdbcRepository<FileImportHis
                 .optional();
     }
 
-    public Optional<FileImportHistory> findByAccountIdAndFileHash(Long accountId, String fileHash) {
-        return jdbcClient.sql(FileImportHistoryQueries.FIND_BY_ACCOUNT_ID_AND_FILE_HASH)
+    public boolean existsByAccountIdAndFingerprint(Long accountId, String fileHash, String contentHash) {
+        return Boolean.TRUE.equals(jdbcClient.sql(FileImportHistoryQueries.EXISTS_BY_ACCOUNT_ID_AND_FINGERPRINT)
                 .param("accountId", accountId)
-                .param("fileHash", fileHash)
-                .query(rowMapper)
-                .optional();
+                .param("fileHash", fileHash, Types.VARCHAR)
+                .param("contentHash", contentHash, Types.VARCHAR)
+                .query(Boolean.class)
+                .single());
     }
 
     public int insert(FileImportCreateRequest request) {
@@ -42,6 +44,7 @@ public class FileImportHistoryRepository implements JdbcRepository<FileImportHis
         jdbcClient.sql(FileImportHistoryQueries.INSERT)
                 .param("accountId", accountId)
                 .param("fileHash", request.getFileHash())
+                .param("contentHash", null, Types.VARCHAR)
                 .param("fileName", request.getFileName())
                 .param("transactionCount", 0)
                 .update(keyHolder);
@@ -54,6 +57,7 @@ public class FileImportHistoryRepository implements JdbcRepository<FileImportHis
         jdbcClient.sql(FileImportHistoryQueries.INSERT)
                 .param("accountId", history.getAccount().getId())
                 .param("fileHash", history.getFileHash())
+                .param("contentHash", history.getContentHash(), Types.VARCHAR)
                 .param("fileName", history.getFileName())
                 .param("transactionCount", history.getTransactionCount())
                 .update(keyHolder);

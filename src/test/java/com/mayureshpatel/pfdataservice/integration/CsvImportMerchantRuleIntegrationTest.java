@@ -69,7 +69,7 @@ class CsvImportMerchantRuleIntegrationTest extends BaseIntegrationTest {
                 row(linked, "PF906 Kroger #1", "12.00"),
                 row(small, "PF906 KROGER #2", "12.00"),
                 row(big, "PF906 KROGER #2", "120.00"),
-                row(none, "PF906 SOMEWHERE ELSE", "12.00")), null, null, false);
+                row(none, "PF906 SOMEWHERE ELSE", "12.00")), "rows.csv", "rows-hash", false);
 
         assertEquals(LINKED_MERCHANT_ID, merchantIdOf(linked));
         assertEquals(SMALL_MERCHANT_ID, merchantIdOf(small));

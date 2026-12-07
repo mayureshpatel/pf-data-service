@@ -63,9 +63,9 @@ class BulkTransactionControllerTest {
     @WithCustomMockUser(id = 1L)
     void shouldHandleBulkSave() throws Exception {
         when(transactionImportService.saveBulkTransactions(eq(1L), any())).thenReturn(List.of(
-                new FileImportResultDto("a.csv", FileImportStatus.IMPORTED, 5, 2, null),
-                new FileImportResultDto("b.csv", FileImportStatus.SKIPPED_ALREADY_IMPORTED, 0, 0, null),
-                new FileImportResultDto("c.csv", FileImportStatus.FAILED, 0, 0, "boom")));
+                new FileImportResultDto("a.csv", FileImportStatus.IMPORTED, 5, null),
+                new FileImportResultDto("b.csv", FileImportStatus.SKIPPED_ALREADY_IMPORTED, 0, null),
+                new FileImportResultDto("c.csv", FileImportStatus.FAILED, 0, "boom")));
 
         mockMvc.perform(post("/api/v1/transactions/bulk").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("[]"))
                 .andExpect(status().isOk())
@@ -73,7 +73,6 @@ class BulkTransactionControllerTest {
                 .andExpect(jsonPath("$[0].fileName").value("a.csv"))
                 .andExpect(jsonPath("$[0].status").value("IMPORTED"))
                 .andExpect(jsonPath("$[0].savedCount").value(5))
-                .andExpect(jsonPath("$[0].duplicateRowCount").value(2))
                 .andExpect(jsonPath("$[0].error").value(nullValue()))
                 .andExpect(jsonPath("$[1].status").value("SKIPPED_ALREADY_IMPORTED"))
                 .andExpect(jsonPath("$[2].status").value("FAILED"))

@@ -68,7 +68,7 @@ public class TransactionController {
                 request.fileName(),
                 request.fileHash(),
                 false
-        ).saved();
+        );
 
         return ResponseEntity.ok("Successfully saved " + count + " transactions.");
     }

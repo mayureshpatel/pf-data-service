@@ -461,17 +461,6 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
             assertTrue(result.stream().allMatch(t -> t.getType() == TransactionType.EXPENSE));
         }
 
-        @Test
-        @DisplayName("should find existing transactions in a date range for duplicate-import checks")
-        void shouldFindExistingForDuplicateCheck() {
-            List<Transaction> result = transactionRepository.findExistingForDuplicateCheck(
-                    1L,
-                    OffsetDateTime.parse("2026-03-01T00:00:00Z"),
-                    OffsetDateTime.parse("2026-03-03T23:59:59Z"));
-
-            assertEquals(2, result.size());
-            assertTrue(result.stream().allMatch(t -> t.getAccount().getId().equals(1L)));
-        }
 
         @Test
         @DisplayName("should find transactions by a list of ids, scoped to the user")

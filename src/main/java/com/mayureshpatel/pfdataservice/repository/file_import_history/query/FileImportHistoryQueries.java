@@ -27,31 +27,19 @@ public final class FileImportHistoryQueries {
             """;
 
     // language=SQL
-    public static final String FIND_BY_ACCOUNT_ID_AND_FILE_HASH = """
-            select
-                file_import_history.*,
-                accounts.name as account_name,
-                accounts.type as account_type,
-                account_types.label as account_type_label,
-                account_types.color as account_type_color,
-                account_types.icon as account_type_icon,
-                account_types.is_asset as account_type_is_asset,
-                currencies.code as currency_code,
-                currencies.name as currency_name,
-                currencies.symbol as currency_symbol,
-                accounts.bank_name as account_bank_name
-            from file_import_history
-                left join accounts on file_import_history.account_id = accounts.id
-                left join account_types on account_types.code = accounts.type
-                left join currencies on currencies.code = accounts.currency_code
-            where accounts.id = :accountId
-                and file_import_history.file_hash = :fileHash
+    public static final String EXISTS_BY_ACCOUNT_ID_AND_FINGERPRINT = """
+            select exists (
+                select 1
+                from file_import_history
+                where account_id = :accountId
+                    and (file_hash = :fileHash or content_hash = :contentHash)
+            )
             """;
 
     // language=SQL
     public static final String INSERT = """
-            insert into file_import_history (account_id, file_hash, file_name, transaction_count, imported_at)
-            values (:accountId, :fileHash, :fileName, :transactionCount, current_timestamp)
+            insert into file_import_history (account_id, file_hash, content_hash, file_name, transaction_count, imported_at)
+            values (:accountId, :fileHash, :contentHash, :fileName, :transactionCount, current_timestamp)
             returning id
             """;
 }

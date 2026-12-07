@@ -21,7 +21,6 @@ import com.mayureshpatel.pfdataservice.repository.account.AccountRepository;
 import com.mayureshpatel.pfdataservice.repository.category.CategoryRepository;
 import com.mayureshpatel.pfdataservice.repository.category.CategoryRuleRepository;
 import com.mayureshpatel.pfdataservice.repository.transaction.TransactionRepository;
-import com.mayureshpatel.pfdataservice.service.ImportDuplicateDetector.DedupeResult;
 import com.mayureshpatel.pfdataservice.service.ImportMerchantResolver.ImportRow;
 import com.mayureshpatel.pfdataservice.service.categorization.TransactionCategorizer;
 import com.mayureshpatel.pfdataservice.service.parser.TransactionParser;
@@ -38,7 +37,6 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.IntStream;
@@ -55,7 +53,7 @@ public class TransactionImportService {
     private final CategoryRuleRepository categoryRuleRepository;
     private final ImportMerchantResolver merchantResolver;
     private final AccountBalanceUpdateService accountBalanceUpdateService;
-    private final ImportDuplicateDetector duplicateDetector;
+    private final ImportFileGuard fileGuard;
     private final TransactionImportService self;
 
     @Autowired
@@ -67,7 +65,7 @@ public class TransactionImportService {
                                     CategoryRuleRepository categoryRuleRepository,
                                     ImportMerchantResolver merchantResolver,
                                     AccountBalanceUpdateService accountBalanceUpdateService,
-                                    ImportDuplicateDetector duplicateDetector,
+                                    ImportFileGuard fileGuard,
                                     @Lazy TransactionImportService self) {
         this.transactionRepository = transactionRepository;
         this.accountRepository = accountRepository;
@@ -77,7 +75,7 @@ public class TransactionImportService {
         this.categoryRuleRepository = categoryRuleRepository;
         this.merchantResolver = merchantResolver;
         this.accountBalanceUpdateService = accountBalanceUpdateService;
-        this.duplicateDetector = duplicateDetector;
+        this.fileGuard = fileGuard;
         this.self = self;
     }
 
@@ -105,9 +103,9 @@ public class TransactionImportService {
 
             List<Merchant> suggestedMerchants = merchantResolver.resolveMerchants(userId,
                     parsed.stream().map(t -> new ImportRow(t.getDescription(), t.getAmount())).toList());
-            Set<String> existingSignatures = duplicateDetector.findExistingSignatures(accountId,
-                    parsed.stream().map(Transaction::getTransactionDate).toList());
-            Set<String> seenInFile = new HashSet<>();
+            boolean alreadyImported = fileGuard.isAlreadyImported(accountId, null, ImportFingerprint.of(parsed.stream()
+                    .map(t -> new ImportFingerprint.Row(t.getTransactionDate(), t.getAmount(), t.getDescription(), t.getType()))
+                    .toList()));
 
             List<TransactionPreviewDto> previews = IntStream.range(0, parsed.size())
                     .mapToObj(i -> {
@@ -120,8 +118,6 @@ public class TransactionImportService {
                                 .findFirst()
                                 .orElse(null)
                                 : null;
-                        String signature = ImportDuplicateDetector.buildSignature(t.getTransactionDate(), t.getAmount(), t.getDescription(), t.getType());
-                        boolean duplicate = existingSignatures.contains(signature) || !seenInFile.add(signature);
                         return TransactionPreviewDto.builder()
                                 .date(t.getTransactionDate())
                                 .postDate(t.getPostDate())
@@ -130,7 +126,7 @@ public class TransactionImportService {
                                 .type(t.getType())
                                 .suggestedCategory(CategoryDtoMapper.toDto(suggestedCategory))
                                 .suggestedMerchant(MerchantDtoMapper.toDto(suggestedMerchants.get(i)))
-                                .duplicate(duplicate)
+                                .alreadyImported(alreadyImported)
                                 .build();
                     })
                     .toList();
@@ -146,22 +142,19 @@ public class TransactionImportService {
         }
     }
 
-    public record SaveOutcome(int saved, int duplicates) {
-    }
-
     public List<FileImportResultDto> saveBulkTransactions(Long userId, List<SaveTransactionRequest> requests) {
         List<FileImportResultDto> results = new ArrayList<>();
         for (SaveTransactionRequest req : requests) {
             try {
-                SaveOutcome outcome = self.saveTransactions(userId, req.accountId(), req.transactions(), req.fileName(), req.fileHash(), req.merchantsReviewed());
-                results.add(new FileImportResultDto(req.fileName(), FileImportStatus.IMPORTED, outcome.saved(), outcome.duplicates(), null));
+                int saved = self.saveTransactions(userId, req.accountId(), req.transactions(), req.fileName(), req.fileHash(), req.merchantsReviewed());
+                results.add(new FileImportResultDto(req.fileName(), FileImportStatus.IMPORTED, saved, null));
             } catch (DuplicateImportException e) {
-                results.add(new FileImportResultDto(req.fileName(), FileImportStatus.SKIPPED_ALREADY_IMPORTED, 0, 0, null));
+                results.add(new FileImportResultDto(req.fileName(), FileImportStatus.SKIPPED_ALREADY_IMPORTED, 0, null));
             } catch (AccessDeniedException e) {
                 throw e;
             } catch (RuntimeException e) {
                 log.warn("Bulk import failed for file: {}", req.fileName(), e);
-                results.add(new FileImportResultDto(req.fileName(), FileImportStatus.FAILED, 0, 0, safeFailureMessage(e)));
+                results.add(new FileImportResultDto(req.fileName(), FileImportStatus.FAILED, 0, safeFailureMessage(e)));
             }
         }
         return results;
@@ -177,7 +170,7 @@ public class TransactionImportService {
             }
         }
         for (ImportHashCheckRequest candidate : candidates) {
-            if (duplicateDetector.isAlreadyImported(candidate.accountId(), candidate.fileHash())) {
+            if (fileGuard.isAlreadyImported(candidate.accountId(), candidate.fileHash(), null)) {
                 alreadyImported.add(candidate);
             }
         }
@@ -193,15 +186,17 @@ public class TransactionImportService {
     }
 
     @Transactional
-    public SaveOutcome saveTransactions(Long userId, Long accountId, List<TransactionDto> approvedDtos, String fileName, String fileHash,
+    public int saveTransactions(Long userId, Long accountId, List<TransactionDto> approvedDtos, String fileName, String fileHash,
                                         boolean merchantsReviewed) {
         log.info("Saving {} transactions for User: {}, Account ID: {}", approvedDtos.size(), userId, accountId);
 
         Account account = validateAccountOwnership(userId, accountId);
-        duplicateDetector.requireNotAlreadyImported(accountId, fileHash);
 
         if (approvedDtos == null || approvedDtos.isEmpty()) {
-            return new SaveOutcome(0, 0);
+            return 0;
+        }
+        if (fileName == null || fileHash == null) {
+            throw new IllegalArgumentException("A file name and fingerprint are required to import transactions.");
         }
 
         merchantResolver.requireOwnedMerchants(userId, approvedDtos.stream()
@@ -210,13 +205,32 @@ public class TransactionImportService {
         requireOwnedSubcategories(userId, approvedDtos.stream()
                 .map(d -> d.category() != null ? d.category().id() : null)
                 .toList());
-        Set<String> existingSignatures = duplicateDetector.findExistingSignatures(accountId, approvedDtos.stream().map(TransactionDto::date).toList());
-        DedupeResult result = merchantsReviewed
-                ? duplicateDetector.deduplicate(approvedDtos, existingSignatures, account, Map.<String, Long>of())
-                : duplicateDetector.deduplicate(approvedDtos, existingSignatures, account, resolveMerchantIds(userId, approvedDtos));
-        persistIfAny(account, result, fileName, fileHash);
+        fileGuard.claim(account, fileName, fileHash, ImportFingerprint.of(approvedDtos.stream()
+                .map(d -> new ImportFingerprint.Row(d.date(), d.amount(), d.description(), d.type()))
+                .toList()), approvedDtos.size());
 
-        return new SaveOutcome(result.uniqueTransactions().size(), result.duplicateCount());
+        List<Long> merchantIds = merchantsReviewed ? null : resolveMerchantIds(userId, approvedDtos);
+        List<TransactionCreateRequest> newTransactions = IntStream.range(0, approvedDtos.size())
+                .mapToObj(i -> toCreateRequest(approvedDtos.get(i), account, merchantIds == null ? null : merchantIds.get(i)))
+                .toList();
+        transactionRepository.insertAll(newTransactions);
+        updateAccountBalance(account, newTransactions);
+        log.info("Successfully saved {} transactions.", newTransactions.size());
+
+        return newTransactions.size();
+    }
+
+    private TransactionCreateRequest toCreateRequest(TransactionDto dto, Account account, Long resolvedMerchantId) {
+        return TransactionCreateRequest.builder()
+                .accountId(account.getId())
+                .transactionDate(dto.date())
+                .postDate(dto.postDate())
+                .description(dto.description())
+                .amount(dto.amount())
+                .type(dto.type().name())
+                .categoryId(dto.category() != null ? dto.category().id() : null)
+                .merchantId(dto.merchant() != null && dto.merchant().id() != null ? dto.merchant().id() : resolvedMerchantId)
+                .build();
     }
 
     private Account validateAccountOwnership(Long userId, Long accountId) {
@@ -243,19 +257,6 @@ public class TransactionImportService {
     private List<Long> resolveMerchantIds(Long userId, List<TransactionDto> approvedDtos) {
         return merchantResolver.resolveMerchantIds(userId,
                 approvedDtos.stream().map(d -> new ImportRow(d.description(), d.amount())).toList());
-    }
-
-    private void persistIfAny(Account account, DedupeResult result, String fileName, String fileHash) {
-        List<TransactionCreateRequest> uniqueTransactions = result.uniqueTransactions();
-        if (!uniqueTransactions.isEmpty()) {
-            transactionRepository.insertAll(uniqueTransactions);
-            updateAccountBalance(account, uniqueTransactions);
-
-            duplicateDetector.recordImport(account, fileName, fileHash, uniqueTransactions.size());
-            log.info("Successfully saved {} new transactions. Skipped {} duplicates.", uniqueTransactions.size(), result.duplicateCount());
-        } else {
-            log.info("No new transactions to save. All {} inputs were duplicates.", result.duplicateCount());
-        }
     }
 
     private void updateAccountBalance(Account account, List<TransactionCreateRequest> newTransactions) {
