@@ -46,7 +46,7 @@ public class Transaction {
 
         if (type == TransactionType.INCOME || type == TransactionType.TRANSFER_IN
                 || type == TransactionType.CONTRIBUTION || type == TransactionType.EMPLOYER_CONTRIBUTION
-                || type == TransactionType.EARNINGS) {
+                || type == TransactionType.EARNINGS || type == TransactionType.REFUND) {
             return amount.abs();
         }
 

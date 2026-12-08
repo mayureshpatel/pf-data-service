@@ -79,6 +79,16 @@ class NetWorthRepositoryTest extends BaseRepositoryTest {
         assertFalse(flows.containsKey(SAVINGS));
     }
 
+    @Test
+    @DisplayName("a refund is an inflow in the monthly flows and is stored by the database (PF-1039)")
+    void monthlyNetFlow_shouldCountARefundAsInflow() {
+        insert(CHECKING, "REFUND", "50.00", utc(2031, 3, 10));
+
+        Map<Long, Map<YearMonth, BigDecimal>> flows = repository.findMonthlyNetFlow(USER_1, LocalDate.of(2031, 1, 1));
+
+        assertMoney("120.00", flows.get(CHECKING).get(YearMonth.of(2031, 3)));
+    }
+
     private void assertMoney(String expected, BigDecimal actual) {
         assertEquals(0, new BigDecimal(expected).compareTo(actual), "expected " + expected + " but was " + actual);
     }

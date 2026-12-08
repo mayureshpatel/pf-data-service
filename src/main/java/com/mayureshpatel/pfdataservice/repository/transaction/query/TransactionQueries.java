@@ -389,7 +389,7 @@ public final class TransactionQueries {
     public static final String GET_NET_FLOW_FROM_DATE = """
             select coalesce(sum(
                 case
-                    when transactions.type in ('INCOME', 'TRANSFER_IN') then transactions.amount
+                    when transactions.type in ('INCOME', 'TRANSFER_IN', 'REFUND') then transactions.amount
                     when transactions.type in ('CONTRIBUTION', 'EMPLOYER_CONTRIBUTION', 'EARNINGS') then abs(transactions.amount)
                     when transactions.type in ('EXPENSE', 'TRANSFER_OUT') then -transactions.amount
                     else transactions.amount

@@ -1,5 +1,7 @@
 package com.mayureshpatel.pfdataservice.domain.transaction;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import org.junit.jupiter.api.Test;
 import com.mayureshpatel.pfdataservice.dto.transaction.TransactionCreateRequest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -32,5 +34,18 @@ class TransactionTypeTest {
                 .type(type.name()).amount(new BigDecimal("-40.00")).build();
 
         assertEquals(new BigDecimal(FORTY), request.getNetChange());
+    }
+
+    @Test
+    @DisplayName("a refund is money in, but neither income nor expense (PF-1039)")
+    void refund_shouldRaiseTheBalanceWithoutBeingIncomeOrExpense() {
+        Transaction refund = Transaction.builder().type(TransactionType.REFUND).amount(new BigDecimal("-50.00")).build();
+        TransactionCreateRequest request = TransactionCreateRequest.builder()
+                .type("REFUND").amount(new BigDecimal("50.00")).build();
+
+        assertEquals(new BigDecimal("50.00"), refund.getNetChange());
+        assertEquals(new BigDecimal("50.00"), request.getNetChange());
+        assertFalse(TransactionType.REFUND.isIncome());
+        assertFalse(TransactionType.REFUND.isExpense());
     }
 }
