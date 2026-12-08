@@ -374,7 +374,7 @@ public final class TransactionQueries {
             WHERE_USER_OWNS_ACCOUNT +
             "   and transactions.date >= :startDate" +
             "   and transactions.type not in ('TRANSFER_IN', 'TRANSFER_OUT', 'TRANSFER'," +
-            "       'CONTRIBUTION', 'EMPLOYER_CONTRIBUTION', 'EARNINGS')" +
+            "       'CONTRIBUTION', 'EMPLOYER_CONTRIBUTION', 'EARNINGS', 'REFUND')" +
             AND_NOT_DELETED +
             " order by transactions.date desc";
 

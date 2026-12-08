@@ -8,10 +8,12 @@ import com.mayureshpatel.pfdataservice.dto.report.explore.ExploreGroupBy;
 import com.mayureshpatel.pfdataservice.repository.BaseRepositoryTest;
 import com.mayureshpatel.pfdataservice.repository.budget.BudgetRepository;
 import com.mayureshpatel.pfdataservice.repository.merchant.MerchantRepository;
+import com.mayureshpatel.pfdataservice.repository.transaction.specification.TransactionSpecification;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 import java.math.BigDecimal;
@@ -21,7 +23,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-@Import({TransactionReportRepository.class, NetWorthRepository.class, ExploreRepository.class, BudgetRepository.class, MerchantRepository.class})
+@Import({TransactionReportRepository.class, NetWorthRepository.class, ExploreRepository.class, BudgetRepository.class, MerchantRepository.class, TransactionRepository.class})
 @DisplayName("Refunds are netted out of spending totals (PF-1039)")
 class RefundTotalsTest extends BaseRepositoryTest {
 
@@ -46,6 +48,8 @@ class RefundTotalsTest extends BaseRepositoryTest {
     private BudgetRepository budgets;
     @Autowired
     private MerchantRepository merchants;
+    @Autowired
+    private TransactionRepository transactions;
 
     private void insert(String type, String amount, Long categoryId) {
         jdbcClient.sql("""
@@ -80,6 +84,28 @@ class RefundTotalsTest extends BaseRepositoryTest {
         assertMoney(expected, budgets.findBudgetStatusByUserIdAndMonthAndYear(USER, 4, 2037).stream()
                 .filter(status -> status.category().id().equals(CATEGORY))
                 .findFirst().orElseThrow().spentAmount());
+    }
+
+    @Test
+    @DisplayName("a refund is never offered as one side of a transfer")
+    void shouldKeepRefundsOutOfTransferMatching() {
+        insert(REFUND, REFUNDED, CATEGORY);
+
+        assertEquals(0, transactions.findRecentNonTransferTransactions(USER, LocalDate.of(2037, 4, 1)).size());
+    }
+
+    @Test
+    @DisplayName("filtering the list by expense shows the refunds inside the spending figure")
+    void shouldListRefundsUnderTheExpenseFilter() {
+        insert(EXPENSE, "200.00", CATEGORY);
+        insert(REFUND, REFUNDED, CATEGORY);
+        insert("INCOME", "10.00", CATEGORY);
+        var filter = new TransactionSpecification.TransactionFilter(null, TransactionType.EXPENSE, "refund total test",
+                null, null, null, null, null, null, null);
+
+        var page = transactions.findAll(TransactionSpecification.buildWhereClause(USER, filter), PageRequest.of(0, 10));
+
+        assertEquals(2, page.getTotalElements());
     }
 
     @Test
