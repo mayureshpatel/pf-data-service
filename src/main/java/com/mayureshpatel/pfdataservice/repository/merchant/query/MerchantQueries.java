@@ -84,7 +84,7 @@ public final class MerchantQueries {
     public static final String FIND_MERCHANT_TOTALS = """
             select m.id as representative_merchant_id,
                    m.name as display_name,
-                   sum(t.amount) as total,
+                   sum(case when t.type = 'REFUND' then -t.amount else t.amount end) as total,
                    count(*) as transaction_count
             from transactions t
             join accounts a on t.account_id = a.id
@@ -92,7 +92,7 @@ public final class MerchantQueries {
             where a.user_id = :userId
               and t.date >= :startDate
               and t.date < :endDate
-              and t.type = 'EXPENSE'
+              and t.type in ('EXPENSE', 'REFUND')
               and t.deleted_at is null
             group by m.id, m.name
             """;

@@ -43,12 +43,13 @@ public final class NetWorthQueries {
     // language=SQL
     public static final String FIND_INCOME_EXPENSE = """
             select coalesce(sum(transactions.amount) filter (where transactions.type = 'INCOME'), 0) as income,
-                   coalesce(sum(transactions.amount) filter (where transactions.type = 'EXPENSE'), 0) as expense
+                   coalesce(sum(case when transactions.type = 'REFUND' then -transactions.amount else transactions.amount end)
+                       filter (where transactions.type in ('EXPENSE', 'REFUND')), 0) as expense
             from transactions
                      join accounts on accounts.id = transactions.account_id
             where accounts.user_id = :userId
               and transactions.deleted_at is null
-              and transactions.type in ('INCOME', 'EXPENSE')
+              and transactions.type in ('INCOME', 'EXPENSE', 'REFUND')
               and transactions.date >= :start
               and transactions.date < :end
             """;

@@ -313,13 +313,13 @@ public final class TransactionQueries {
                    categories.icon as category_icon,
                    categories.type as category_type,
                    categories.parent_id as category_parent_id,
-                   sum(transactions.amount) as total
+                   sum(case when transactions.type = 'REFUND' then -transactions.amount else transactions.amount end) as total
             from transactions
             left join categories on transactions.category_id = categories.id
             join accounts on transactions.account_id = accounts.id
             where accounts.user_id = :userId
               and transactions.date between :startDate and :endDate
-              and transactions.type = 'EXPENSE'
+              and transactions.type in ('EXPENSE', 'REFUND')
               and transactions.deleted_at is null
             group by categories.id
             order by total desc
@@ -329,15 +329,16 @@ public final class TransactionQueries {
     public static final String FIND_MONTHLY_SUMS = """
             select extract(year from transactions.date at time zone 'UTC')  as year,
                    extract(month from transactions.date at time zone 'UTC') as month,
-                   transactions.type,
-                   sum(transactions.amount)              as total
+                   case when transactions.type = 'REFUND' then 'EXPENSE' else transactions.type end as type,
+                   sum(case when transactions.type = 'REFUND' then -transactions.amount else transactions.amount end)              as total
             from transactions
             join accounts on transactions.account_id = accounts.id
             where accounts.user_id = :userId
                 and transactions.date >= :startDate
-              and transactions.type in ('INCOME', 'EXPENSE')
+              and transactions.type in ('INCOME', 'EXPENSE', 'REFUND')
               and transactions.deleted_at is null
-            group by extract(year from transactions.date at time zone 'UTC'), extract(month from transactions.date at time zone 'UTC'), transactions.type
+            group by extract(year from transactions.date at time zone 'UTC'), extract(month from transactions.date at time zone 'UTC'),
+                     case when transactions.type = 'REFUND' then 'EXPENSE' else transactions.type end
             order by year, month
             """;
 
@@ -345,12 +346,12 @@ public final class TransactionQueries {
     public static final String GET_MONTHLY_SPENDING = """
             select extract(year from transactions.date) as year,
                    extract(month from transactions.date) as month,
-                   sum(transactions.amount) as total
+                   sum(case when transactions.type = 'REFUND' then -transactions.amount else transactions.amount end) as total
             from transactions
             join accounts on transactions.account_id = accounts.id
             where accounts.user_id = :userId
               and transactions.date >= :startDate
-              and transactions.type = 'EXPENSE'
+              and transactions.type in ('EXPENSE', 'REFUND')
               and transactions.deleted_at is null
             group by year, month
             order by year, month
@@ -358,12 +359,12 @@ public final class TransactionQueries {
 
     // language=SQL
     public static final String GET_SUM_BY_DATE_RANGE = """
-            select coalesce(sum(transactions.amount), 0)
+            select coalesce(sum(case when transactions.type = 'REFUND' then -transactions.amount else transactions.amount end), 0)
             from transactions
             join accounts on transactions.account_id = accounts.id
             where accounts.user_id = :userId
               and transactions.date between :startDate and :endDate
-              and transactions.type = :type
+              and (transactions.type = :type or (:type = 'EXPENSE' and transactions.type = 'REFUND'))
               and transactions.deleted_at is null
             """;
 
@@ -414,12 +415,12 @@ public final class TransactionQueries {
 
     // language=SQL
     public static final String GET_UNCATEGORIZED_EXPENSE_TOTALS = """
-            select coalesce(sum(transactions.amount), 0)
+            select coalesce(sum(case when transactions.type = 'REFUND' then -transactions.amount else transactions.amount end), 0)
             from transactions
             join accounts on transactions.account_id = accounts.id
             where accounts.user_id = :userId
               and transactions.category_id is null
-              and transactions.type = 'EXPENSE'
+              and transactions.type in ('EXPENSE', 'REFUND')
               and transactions.deleted_at is null
             """;
 
@@ -430,7 +431,7 @@ public final class TransactionQueries {
             join accounts on transactions.account_id = accounts.id
             where accounts.user_id = :userId
               and transactions.category_id is null
-              and transactions.type = 'EXPENSE'
+              and transactions.type in ('EXPENSE', 'REFUND')
               and transactions.deleted_at is null
             """;
 

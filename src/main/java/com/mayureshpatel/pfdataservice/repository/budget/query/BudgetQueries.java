@@ -120,13 +120,13 @@ public class BudgetQueries {
             WITH spending_by_category AS (
                 SELECT
                     t.category_id,
-                    SUM(t.amount) AS total_spent
+                    SUM(CASE WHEN t.type = 'REFUND' THEN -t.amount ELSE t.amount END) AS total_spent
                 FROM transactions t
                          JOIN accounts a ON t.account_id = a.id
                 WHERE a.user_id     = :userId
                   AND a.deleted_at  IS NULL
                   AND t.deleted_at  IS NULL
-                  AND t.type        = 'EXPENSE'
+                  AND t.type        IN ('EXPENSE', 'REFUND')
                   AND t.date        >= :startDate
                   AND t.date        <  :endDate
                 GROUP BY t.category_id
