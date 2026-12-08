@@ -24,6 +24,10 @@ public enum TransactionType {
         return this == INCOME || this == TRANSFER_IN;
     }
 
+    public boolean marksAsTransferIn() {
+        return this == INCOME || this == REFUND;
+    }
+
     public boolean isAdjustment() {
         return this == ADJUSTMENT;
     }

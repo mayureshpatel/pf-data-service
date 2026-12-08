@@ -33,9 +33,9 @@ public final class ExploreMeasures {
 
     public static long count(ExploreMeasure measure, ExploreSide side, ExploreRowData data) {
         return switch (measure) {
-            case SPENDING -> data.expenseCount();
+            case SPENDING -> data.expenseCount() + data.refundCount();
             case INCOME -> data.incomeCount();
-            case NET, SAVINGS_RATE -> data.incomeCount() + data.expenseCount();
+            case NET, SAVINGS_RATE -> data.incomeCount() + data.expenseCount() + data.refundCount();
             case COUNT, AVERAGE -> sideCount(side, data);
         };
     }
@@ -45,17 +45,25 @@ public final class ExploreMeasures {
         BigDecimal expense = BigDecimal.ZERO;
         long incomeCount = 0;
         long expenseCount = 0;
+        BigDecimal refunded = BigDecimal.ZERO;
+        long refundCount = 0;
         for (ExploreRowData row : rows) {
             income = income.add(row.income());
             expense = expense.add(row.expense());
             incomeCount += row.incomeCount();
             expenseCount += row.expenseCount();
+            refunded = refunded.add(row.refunded());
+            refundCount += row.refundCount();
         }
-        return new ExploreRowData(null, "Total", income, expense, incomeCount, expenseCount);
+        return new ExploreRowData(null, "Total", income, expense, incomeCount, expenseCount, refunded, refundCount);
+    }
+
+    public static BigDecimal refunded(ExploreMeasure measure, ExploreRowData data) {
+        return measure == ExploreMeasure.SPENDING ? data.refunded() : BigDecimal.ZERO;
     }
 
     private static long sideCount(ExploreSide side, ExploreRowData data) {
-        return side == ExploreSide.INCOME ? data.incomeCount() : data.expenseCount();
+        return side == ExploreSide.INCOME ? data.incomeCount() : data.expenseCount() + data.refundCount();
     }
 
     private static BigDecimal savingsRate(ExploreRowData data) {
@@ -68,11 +76,11 @@ public final class ExploreMeasures {
     }
 
     private static BigDecimal average(ExploreSide side, ExploreRowData data) {
-        long count = sideCount(side, data);
+        long count = side == ExploreSide.INCOME ? data.incomeCount() : data.expenseCount();
         if (count == 0) {
             return null;
         }
-        BigDecimal total = side == ExploreSide.INCOME ? data.income() : data.expense();
+        BigDecimal total = side == ExploreSide.INCOME ? data.income() : data.expense().add(data.refunded());
         return total.divide(BigDecimal.valueOf(count), AVERAGE_SCALE, RoundingMode.HALF_UP);
     }
 }

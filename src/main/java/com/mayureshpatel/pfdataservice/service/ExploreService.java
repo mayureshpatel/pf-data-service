@@ -42,6 +42,7 @@ public class ExploreService {
     private static final int MAX_PAGE_SIZE = 100;
     private static final String EXPENSE = "EXPENSE";
     private static final String INCOME = "INCOME";
+    private static final String REFUND = "REFUND";
     private static final ExploreRowData EMPTY = new ExploreRowData(null, "", BigDecimal.ZERO, BigDecimal.ZERO, 0, 0);
 
     private final ExploreRepository repository;
@@ -70,6 +71,7 @@ public class ExploreService {
         return new ExploreResultDto(
                 rows,
                 ExploreMeasures.value(measure, side, total),
+                ExploreMeasures.refunded(measure, total),
                 earlierTotal == null ? null : ExploreMeasures.value(measure, side, earlierTotal),
                 ExploreMeasures.count(measure, side, total),
                 repository.countExcluded(userId, filter, ranges.current()),
@@ -133,10 +135,10 @@ public class ExploreService {
 
     private static List<String> typesFor(ExploreMeasure measure, ExploreSide side) {
         return switch (measure) {
-            case SPENDING -> List.of(EXPENSE);
+            case SPENDING -> List.of(EXPENSE, REFUND);
             case INCOME -> List.of(INCOME);
-            case NET, SAVINGS_RATE -> List.of(EXPENSE, INCOME);
-            case COUNT, AVERAGE -> List.of(side == ExploreSide.INCOME ? INCOME : EXPENSE);
+            case NET, SAVINGS_RATE -> List.of(EXPENSE, REFUND, INCOME);
+            case COUNT, AVERAGE -> side == ExploreSide.INCOME ? List.of(INCOME) : List.of(EXPENSE, REFUND);
         };
     }
 
@@ -181,14 +183,15 @@ public class ExploreService {
                     ExploreLabels.label(groupBy, row.key(), row.label()),
                     ExploreMeasures.value(measure, side, row),
                     comparing ? comparisonValue(measure, side, counterpart) : null,
-                    ExploreMeasures.count(measure, side, row)));
+                    ExploreMeasures.count(measure, side, row),
+                    ExploreMeasures.refunded(measure, row)));
         }
         if (comparing && !groupBy.isTime()) {
             earlier.stream()
                     .filter(row -> !matched.contains(row.key()) && ExploreMeasures.hasActivity(measure, side, row))
                     .forEach(row -> rows.add(new ExploreRowDto(
                             row.key(), ExploreLabels.label(groupBy, row.key(), row.label()), BigDecimal.ZERO,
-                            ExploreMeasures.value(measure, side, row), 0L)));
+                            ExploreMeasures.value(measure, side, row), 0L, BigDecimal.ZERO)));
         }
         rows.sort(Comparator.comparing(ExploreRowDto::value, Comparator.nullsLast(Comparator.reverseOrder()))
                 .thenComparing(row -> Objects.toString(row.label(), "")));

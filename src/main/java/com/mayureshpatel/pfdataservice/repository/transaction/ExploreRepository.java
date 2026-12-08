@@ -31,7 +31,12 @@ public class ExploreRepository {
 
     private final JdbcClient jdbcClient;
 
-    public record ExploreRowData(String key, String label, BigDecimal income, BigDecimal expense, long incomeCount, long expenseCount) {
+    public record ExploreRowData(String key, String label, BigDecimal income, BigDecimal expense, long incomeCount, long expenseCount,
+                                 BigDecimal refunded, long refundCount) {
+
+        public ExploreRowData(String key, String label, BigDecimal income, BigDecimal expense, long incomeCount, long expenseCount) {
+            this(key, label, income, expense, incomeCount, expenseCount, BigDecimal.ZERO, 0);
+        }
     }
 
     public List<ExploreRowData> findGroups(Long userId, ExploreGroupBy groupBy, ExploreFilter filter, DateWindow window) {
@@ -104,7 +109,9 @@ public class ExploreRepository {
                 rs.getBigDecimal("income"),
                 rs.getBigDecimal("expense"),
                 rs.getLong("income_count"),
-                rs.getLong("expense_count"));
+                rs.getLong("expense_count"),
+                rs.getBigDecimal("refunded"),
+                rs.getLong("refund_count"));
     }
 
     private static boolean isTimeLabel(ResultSet rs) throws SQLException {

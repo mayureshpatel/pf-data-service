@@ -44,7 +44,7 @@ class ExploreQueryBuilderTest {
         assertTrue(query.sql().contains("order by"));
         assertTrue(query.sql().contains("accounts.user_id = :userId"));
         assertTrue(query.sql().contains("transactions.deleted_at is null"));
-        assertTrue(query.sql().contains("transactions.type in ('INCOME', 'EXPENSE')"));
+        assertTrue(query.sql().contains("transactions.type in ('INCOME', 'EXPENSE', 'REFUND')"));
     }
 
     @Test
@@ -115,7 +115,7 @@ class ExploreQueryBuilderTest {
                 new ExploreFilter(List.of(1L), null, false, null, false, null, false, null, null));
 
         assertTrue(query.sql().startsWith("select count(*)"));
-        assertTrue(query.sql().contains("transactions.type not in ('INCOME', 'EXPENSE')"));
+        assertTrue(query.sql().contains("transactions.type not in ('INCOME', 'EXPENSE', 'REFUND')"));
         assertTrue(query.sql().contains("accounts.id in (:accountIds)"));
     }
 
