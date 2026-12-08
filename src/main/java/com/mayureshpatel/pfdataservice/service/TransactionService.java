@@ -68,7 +68,7 @@ public class TransactionService {
                     .orElseThrow(() -> new ResourceNotFoundException(ACCOUNT_NOT_FOUND));
 
             TransactionType newType;
-            if (t.getType() == TransactionType.INCOME) {
+            if (t.getType().marksAsTransferIn()) {
                 newType = TransactionType.TRANSFER_IN;
             } else {
                 newType = TransactionType.TRANSFER_OUT;

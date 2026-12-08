@@ -9,7 +9,8 @@ public enum TransactionType {
     ADJUSTMENT,
     CONTRIBUTION,
     EMPLOYER_CONTRIBUTION,
-    EARNINGS;
+    EARNINGS,
+    REFUND;
 
     public boolean isExpense() {
         return this == EXPENSE || this == TRANSFER_OUT;
@@ -21,6 +22,10 @@ public enum TransactionType {
 
     public boolean isIncome() {
         return this == INCOME || this == TRANSFER_IN;
+    }
+
+    public boolean marksAsTransferIn() {
+        return this == INCOME || this == REFUND;
     }
 
     public boolean isAdjustment() {

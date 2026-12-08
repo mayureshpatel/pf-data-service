@@ -36,12 +36,13 @@ import static org.mockito.Mockito.when;
 class ExploreServiceTest {
 
     private static final Long USER_ID = 1L;
+    private static final String FIFTY = "50.00";
     private static final LocalDate TODAY = LocalDate.of(2026, 10, 25);
     private static final LocalDate JAN_1 = LocalDate.of(2026, 1, 1);
     private static final LocalDate JAN_31 = LocalDate.of(2026, 1, 31);
     private static final String AMOUNT_300 = "300.00";
     private static final String AMOUNT_100 = "100.00";
-    private static final String AMOUNT_50 = "50.00";
+    private static final String AMOUNT_50 = FIFTY;
     private static final String DAY_2026_01_01 = "2026-01-01";
     private static final String AMOUNT_80 = "80.00";
     private static final String AMOUNT_10 = "10.00";
@@ -55,6 +56,27 @@ class ExploreServiceTest {
 
     private static ExploreRowData data(String key, String label, String income, String expense, long incomeCount, long expenseCount) {
         return new ExploreRowData(key, label, new BigDecimal(income), new BigDecimal(expense), incomeCount, expenseCount);
+    }
+
+    @Test
+    @DisplayName("refunds net spending, are counted, and leave the average purchase unchanged (PF-1039)")
+    void shouldReportRefundsAlongsideNetSpending() {
+        when(repository.findGroups(eq(USER_ID), any(), any(), any())).thenReturn(List.of(
+                new ExploreRowData("5", "Food", BigDecimal.ZERO, new BigDecimal("250.00"), 0, 2, new BigDecimal(FIFTY), 1)));
+
+        ExploreResultDto spending = run(ExploreMeasure.SPENDING, null, ExploreGroupBy.CATEGORY, ExploreCompare.NONE);
+        ExploreResultDto average = run(ExploreMeasure.AVERAGE, ExploreSide.SPENDING, ExploreGroupBy.CATEGORY, ExploreCompare.NONE);
+        ExploreResultDto income = run(ExploreMeasure.INCOME, null, ExploreGroupBy.CATEGORY, ExploreCompare.NONE);
+
+        assertValue("250.00", spending.total());
+        assertValue(FIFTY, spending.refunded());
+        assertValue(FIFTY, only(spending).refunded());
+        assertEquals(3, spending.totalCount());
+        assertEquals(1, spending.refundCount());
+        assertEquals(0, income.refundCount());
+        assertValue("150.00", average.total());
+        assertValue("0", income.total());
+        assertValue("0", income.refunded());
     }
 
     private ExploreResultDto run(ExploreMeasure measure, ExploreSide side, ExploreGroupBy groupBy, ExploreCompare compare) {
@@ -318,7 +340,7 @@ class ExploreServiceTest {
         void shouldZeroFillAndComputeMeasure() {
             when(repository.findGroups(eq(USER_ID), eq(ExploreGroupBy.WEEK), any(), any())).thenReturn(List.of(
                     data("2026-01-05", "2026-01-05", "0", AMOUNT_100, 0, 1),
-                    data("2026-02-02", "2026-02-02", "0", "50.00", 0, 1)));
+                    data("2026-02-02", "2026-02-02", "0", FIFTY, 0, 1)));
 
             ExploreTrendDto result = trend(ExploreMeasure.SPENDING, LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 8), ExploreCompare.NONE);
 
@@ -326,7 +348,7 @@ class ExploreServiceTest {
             assertEquals(LocalDate.of(2026, 1, 5), result.current().get(0).start());
             assertValue(AMOUNT_100, result.current().get(0).value());
             assertValue("0", result.current().get(1).value());
-            assertValue("50.00", result.current().get(4).value());
+            assertValue(FIFTY, result.current().get(4).value());
             assertTrue(result.comparison().isEmpty());
         }
 
@@ -409,9 +431,9 @@ class ExploreServiceTest {
             service.transactions(USER_ID, ExploreMeasure.NET, ExploreSide.SPENDING, JAN_1, JAN_31, NO_FILTER, 0, 20, TODAY);
             service.transactions(USER_ID, ExploreMeasure.COUNT, ExploreSide.INCOME, JAN_1, JAN_31, NO_FILTER, 0, 20, TODAY);
 
-            verify(repository).findTransactions(eq(USER_ID), any(), any(), eq(List.of("EXPENSE")), any());
+            verify(repository).findTransactions(eq(USER_ID), any(), any(), eq(List.of("EXPENSE", "REFUND")), any());
             verify(repository, org.mockito.Mockito.times(2)).findTransactions(eq(USER_ID), any(), any(), eq(List.of("INCOME")), any());
-            verify(repository).findTransactions(eq(USER_ID), any(), any(), eq(List.of("EXPENSE", "INCOME")), any());
+            verify(repository).findTransactions(eq(USER_ID), any(), any(), eq(List.of("EXPENSE", "REFUND", "INCOME")), any());
         }
 
         @Test

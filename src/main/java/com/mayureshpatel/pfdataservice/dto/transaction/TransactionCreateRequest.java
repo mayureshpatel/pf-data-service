@@ -54,7 +54,8 @@ public class TransactionCreateRequest {
         if (TransactionType.INCOME.name().equals(type) || TransactionType.TRANSFER_IN.name().equals(type)
                 || TransactionType.CONTRIBUTION.name().equals(type)
                 || TransactionType.EMPLOYER_CONTRIBUTION.name().equals(type)
-                || TransactionType.EARNINGS.name().equals(type)) {
+                || TransactionType.EARNINGS.name().equals(type)
+                || TransactionType.REFUND.name().equals(type)) {
             return amount.abs();
         }
 

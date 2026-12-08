@@ -41,13 +41,16 @@ public final class ExploreQueryBuilder {
         String sql = "select " + key + " as group_key,\n"
                 + "       " + label + " as group_label,\n"
                 + "       coalesce(sum(transactions.amount) filter (where transactions.type = 'INCOME'), 0) as income,\n"
-                + "       coalesce(sum(transactions.amount) filter (where transactions.type = 'EXPENSE'), 0) as expense,\n"
+                + "       coalesce(sum(case when transactions.type = 'REFUND' then -transactions.amount else transactions.amount end)"
+                + " filter (where transactions.type in ('EXPENSE', 'REFUND')), 0) as expense,\n"
                 + "       count(*) filter (where transactions.type = 'INCOME') as income_count,\n"
-                + "       count(*) filter (where transactions.type = 'EXPENSE') as expense_count\n"
+                + "       count(*) filter (where transactions.type = 'EXPENSE') as expense_count,\n"
+                + "       coalesce(sum(transactions.amount) filter (where transactions.type = 'REFUND'), 0) as refunded,\n"
+                + "       count(*) filter (where transactions.type = 'REFUND') as refund_count\n"
                 + BASE_FROM
                 + extraJoins(groupBy)
                 + BASE_WHERE
-                + "  and transactions.type in ('INCOME', 'EXPENSE')\n"
+                + "  and transactions.type in ('INCOME', 'EXPENSE', 'REFUND')\n"
                 + filterConditions(filter, params)
                 + "group by " + key + ", " + label + "\n"
                 + "order by " + key + "\n";
@@ -59,7 +62,7 @@ public final class ExploreQueryBuilder {
         String sql = COUNT_SELECT
                 + BASE_FROM
                 + BASE_WHERE
-                + "  and transactions.type not in ('INCOME', 'EXPENSE')\n"
+                + "  and transactions.type not in ('INCOME', 'EXPENSE', 'REFUND')\n"
                 + filterConditions(filter, params);
         return new BuiltQuery(sql, params);
     }

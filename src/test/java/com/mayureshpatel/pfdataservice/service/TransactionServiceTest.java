@@ -143,6 +143,19 @@ class TransactionServiceTest {
             verify(transactionRepository).updateAll(eq(USER_ID), argThat(list -> list.get(0).getType() == TransactionType.TRANSFER_OUT));
         }
 
+        @Test
+        @DisplayName("should convert REFUND to TRANSFER_IN so the money stays incoming (PF-1039)")
+        void shouldMarkRefundAsTransferIn() {
+            Account account = createMockAccount(USER_ID);
+            Transaction t = Transaction.builder().id(1L).type(TransactionType.REFUND).amount(BigDecimal.ONE).account(account).build();
+            when(transactionRepository.findAllById(eq(USER_ID), anyList())).thenReturn(List.of(t));
+            when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
+
+            transactionService.markAsTransfer(USER_ID, List.of(1L));
+
+            verify(transactionRepository).updateAll(eq(USER_ID), argThat(list -> list.get(0).getType() == TransactionType.TRANSFER_IN));
+        }
+
         @ParameterizedTest
         @EnumSource(value = TransactionType.class, names = {"CONTRIBUTION", "EMPLOYER_CONTRIBUTION", "EARNINGS"})
         @DisplayName("should reject contribution/earnings rows, which are never transfers, and change nothing")

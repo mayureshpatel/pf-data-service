@@ -54,6 +54,8 @@ public final class TransactionSpecification {
         if (filter.type() != null) {
             if (filter.type() == TransactionType.TRANSFER) {
                 conditions.add("transactions.type IN ('TRANSFER', 'TRANSFER_IN', 'TRANSFER_OUT')");
+            } else if (filter.type() == TransactionType.EXPENSE) {
+                conditions.add("transactions.type IN ('EXPENSE', 'REFUND')");
             } else {
                 conditions.add("transactions.type = :type");
                 parameters.put("type", filter.type().name());

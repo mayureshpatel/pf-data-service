@@ -7,6 +7,8 @@ import java.util.List;
 public record ExploreResultDto(
         List<ExploreRowDto> rows,
         BigDecimal total,
+        BigDecimal refunded,
+        long refundCount,
         BigDecimal comparisonTotal,
         long totalCount,
         long excludedCount,

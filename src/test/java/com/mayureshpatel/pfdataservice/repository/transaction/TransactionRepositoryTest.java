@@ -639,6 +639,16 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
             assertEquals(0, new BigDecimal("-30.00").compareTo(fromLastDayOfJanuary));
         }
 
+        @Test
+        @DisplayName("net flow from a date adds a refund (PF-1039)")
+        void shouldAddARefundToTheNetFlow() {
+            insertFlowRow("REFUND", "50.00", "2034-02-01T00:00:00Z");
+
+            BigDecimal result = transactionRepository.getNetFlowFromDate(1L, LocalDate.of(2034, 2, 1));
+
+            assertEquals(0, new BigDecimal("50.00").compareTo(result));
+        }
+
         private void insertFlowRow(String type, String amount, String instant) {
             jdbcClient.sql("insert into transactions (account_id, amount, date, description, type) "
                             + "values (1, :amount, :date, 'flow boundary test', :type)")

@@ -12,7 +12,7 @@ public final class NetWorthQueries {
             select transactions.account_id,
                    to_char(date_trunc('month', transactions.date at time zone 'UTC'), 'YYYY-MM') as flow_month,
                    sum(case
-                           when transactions.type in ('INCOME', 'TRANSFER_IN', 'CONTRIBUTION', 'EMPLOYER_CONTRIBUTION', 'EARNINGS') then abs(transactions.amount)
+                           when transactions.type in ('INCOME', 'TRANSFER_IN', 'CONTRIBUTION', 'EMPLOYER_CONTRIBUTION', 'EARNINGS', 'REFUND') then abs(transactions.amount)
                            when transactions.type = 'ADJUSTMENT' then transactions.amount
                            else -abs(transactions.amount)
                        end) as net_flow
@@ -28,9 +28,9 @@ public final class NetWorthQueries {
     // language=SQL
     public static final String FIND_STORY_FLOWS = """
             select transactions.account_id,
-                   coalesce(sum(transactions.amount) filter (where transactions.type in ('INCOME', 'TRANSFER_IN')), 0) as deposits,
+                   coalesce(sum(transactions.amount) filter (where transactions.type in ('INCOME', 'TRANSFER_IN', 'REFUND')), 0) as deposits,
                    coalesce(sum(transactions.amount) filter (where transactions.type in ('EXPENSE', 'TRANSFER_OUT', 'TRANSFER')), 0) as withdrawals,
-                   coalesce(sum(transactions.amount) filter (where transactions.type not in ('INCOME', 'TRANSFER_IN', 'EXPENSE', 'TRANSFER_OUT', 'TRANSFER')), 0) as other_flow
+                   coalesce(sum(transactions.amount) filter (where transactions.type not in ('INCOME', 'TRANSFER_IN', 'REFUND', 'EXPENSE', 'TRANSFER_OUT', 'TRANSFER')), 0) as other_flow
             from transactions
                      join accounts on accounts.id = transactions.account_id
             where accounts.user_id = :userId
@@ -43,12 +43,13 @@ public final class NetWorthQueries {
     // language=SQL
     public static final String FIND_INCOME_EXPENSE = """
             select coalesce(sum(transactions.amount) filter (where transactions.type = 'INCOME'), 0) as income,
-                   coalesce(sum(transactions.amount) filter (where transactions.type = 'EXPENSE'), 0) as expense
+                   coalesce(sum(case when transactions.type = 'REFUND' then -transactions.amount else transactions.amount end)
+                       filter (where transactions.type in ('EXPENSE', 'REFUND')), 0) as expense
             from transactions
                      join accounts on accounts.id = transactions.account_id
             where accounts.user_id = :userId
               and transactions.deleted_at is null
-              and transactions.type in ('INCOME', 'EXPENSE')
+              and transactions.type in ('INCOME', 'EXPENSE', 'REFUND')
               and transactions.date >= :start
               and transactions.date < :end
             """;
