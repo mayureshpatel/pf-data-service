@@ -72,6 +72,7 @@ public class ExploreService {
                 rows,
                 ExploreMeasures.value(measure, side, total),
                 ExploreMeasures.refunded(measure, total),
+                ExploreMeasures.refundCount(measure, total),
                 earlierTotal == null ? null : ExploreMeasures.value(measure, side, earlierTotal),
                 ExploreMeasures.count(measure, side, total),
                 repository.countExcluded(userId, filter, ranges.current()),

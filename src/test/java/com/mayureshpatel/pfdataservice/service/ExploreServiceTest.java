@@ -72,6 +72,8 @@ class ExploreServiceTest {
         assertValue(FIFTY, spending.refunded());
         assertValue(FIFTY, only(spending).refunded());
         assertEquals(3, spending.totalCount());
+        assertEquals(1, spending.refundCount());
+        assertEquals(0, income.refundCount());
         assertValue("150.00", average.total());
         assertValue("0", income.total());
         assertValue("0", income.refunded());

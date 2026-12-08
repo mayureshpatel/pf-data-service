@@ -64,7 +64,7 @@ class ReportControllerTest extends BaseControllerTest {
         private ExploreResultDto result() {
             return new ExploreResultDto(
                     List.of(new ExploreRowDto("5", "Food", new BigDecimal("100.00"), new BigDecimal("80.00"), 2L, BigDecimal.ZERO)),
-                    new BigDecimal("100.00"), BigDecimal.ZERO, new BigDecimal("80.00"), 2L, 38L,
+                    new BigDecimal("100.00"), BigDecimal.ZERO, 0L, new BigDecimal("80.00"), 2L, 38L,
                     LocalDate.of(2025, 1, 1), LocalDate.of(2025, 1, 31), "same days last year (Jan 1 to Jan 31, 2025)", false);
         }
 

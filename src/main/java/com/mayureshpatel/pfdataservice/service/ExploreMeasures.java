@@ -62,6 +62,10 @@ public final class ExploreMeasures {
         return measure == ExploreMeasure.SPENDING ? data.refunded() : BigDecimal.ZERO;
     }
 
+    public static long refundCount(ExploreMeasure measure, ExploreRowData data) {
+        return measure == ExploreMeasure.SPENDING ? data.refundCount() : 0;
+    }
+
     private static long sideCount(ExploreSide side, ExploreRowData data) {
         return side == ExploreSide.INCOME ? data.incomeCount() : data.expenseCount() + data.refundCount();
     }
