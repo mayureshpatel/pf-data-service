@@ -1,5 +1,7 @@
 package com.mayureshpatel.pfdataservice.repository.account;
 
+import static org.junit.jupiter.api.Assertions.assertNull;
+import java.time.LocalDate;
 import com.mayureshpatel.pfdataservice.domain.account.Account;
 import com.mayureshpatel.pfdataservice.domain.account.BalanceMode;
 import com.mayureshpatel.pfdataservice.dto.account.AccountCreateRequest;
@@ -334,5 +336,20 @@ class AccountRepositoryTest extends BaseRepositoryTest {
         long count = accountRepository.count();
 
         assertEquals(4, count);
+    }
+
+    @Test
+    @DisplayName("should round-trip the opening date on insert and update, and let it be cleared")
+    void shouldRoundTripOpenedOn() {
+        long id = accountRepository.insert(USER_1, AccountCreateRequest.builder()
+                .name("Old loan").type("SAVINGS").startingBalance(BigDecimal.ZERO).currencyCode("USD")
+                .openedOn(LocalDate.of(2015, 1, 1)).build());
+        Account inserted = accountRepository.findById(id).orElseThrow();
+        assertEquals(LocalDate.of(2015, 1, 1), inserted.getOpenedOn());
+
+        accountRepository.update(USER_1, AccountUpdateRequest.builder()
+                .id(id).name("Old loan").type("SAVINGS").currencyCode("USD").version(inserted.getVersion()).build());
+
+        assertNull(accountRepository.findById(id).orElseThrow().getOpenedOn());
     }
 }

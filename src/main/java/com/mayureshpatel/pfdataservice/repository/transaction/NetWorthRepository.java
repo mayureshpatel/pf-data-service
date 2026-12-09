@@ -1,5 +1,7 @@
 package com.mayureshpatel.pfdataservice.repository.transaction;
 
+import java.util.TreeMap;
+import java.util.NavigableMap;
 import com.mayureshpatel.pfdataservice.dto.report.explore.DateWindow;
 import com.mayureshpatel.pfdataservice.repository.SqlParams;
 import com.mayureshpatel.pfdataservice.repository.transaction.query.NetWorthQueries;
@@ -46,6 +48,31 @@ public class NetWorthRepository {
                 })
                 .list();
         return flows;
+    }
+
+    public Map<Long, LocalDate> findFirstTransactionDates(Long userId) {
+        Map<Long, LocalDate> dates = new HashMap<>();
+        jdbcClient.sql(NetWorthQueries.FIND_FIRST_TRANSACTION_DATES)
+                .param(SqlParams.USER_ID, userId)
+                .query((rs, rowNum) -> {
+                    dates.put(rs.getLong(ACCOUNT_ID), rs.getObject("first_date", LocalDate.class));
+                    return rowNum;
+                })
+                .list();
+        return dates;
+    }
+
+    public Map<Long, NavigableMap<LocalDate, BigDecimal>> findRecordedBalances(Long userId) {
+        Map<Long, NavigableMap<LocalDate, BigDecimal>> recorded = new HashMap<>();
+        jdbcClient.sql(NetWorthQueries.FIND_RECORDED_BALANCES)
+                .param(SqlParams.USER_ID, userId)
+                .query((rs, rowNum) -> {
+                    recorded.computeIfAbsent(rs.getLong(ACCOUNT_ID), id -> new TreeMap<>())
+                            .put(rs.getObject("snapshot_date", LocalDate.class), rs.getBigDecimal("balance"));
+                    return rowNum;
+                })
+                .list();
+        return recorded;
     }
 
     public Map<Long, StoryFlows> findStoryFlows(Long userId, DateWindow window) {

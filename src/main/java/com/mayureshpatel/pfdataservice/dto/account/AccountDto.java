@@ -1,5 +1,6 @@
 package com.mayureshpatel.pfdataservice.dto.account;
 
+import java.time.LocalDate;
 import com.mayureshpatel.pfdataservice.domain.account.BalanceMode;
 import com.mayureshpatel.pfdataservice.domain.bank.BankName;
 import com.mayureshpatel.pfdataservice.dto.currency.CurrencyDto;
@@ -21,6 +22,7 @@ public record AccountDto(
         BalanceMode balanceMode,
         BigDecimal moneyIn,
         BigDecimal gain,
-        long transactionCount
+        long transactionCount,
+        LocalDate openedOn
 ) {
 }

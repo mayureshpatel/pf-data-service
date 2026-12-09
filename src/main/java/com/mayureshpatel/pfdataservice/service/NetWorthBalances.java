@@ -2,7 +2,6 @@ package com.mayureshpatel.pfdataservice.service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,7 +38,7 @@ public final class NetWorthBalances {
         return currentBalance.subtract(later);
     }
 
-    public static boolean existedAsOf(OffsetDateTime createdAt, LocalDate date) {
-        return createdAt == null || !createdAt.toLocalDate().isAfter(date);
+    public static boolean existedAsOf(LocalDate start, LocalDate date) {
+        return start == null || !start.isAfter(date);
     }
 }

@@ -53,7 +53,9 @@ public class NetWorthService {
         YearMonth asOfMonth = resolveAsOf(asOf, firstMonth, YearMonth.from(endDate));
         CompareWindow window = compareWindow(compare, startDate, endDate, today);
         Map<Long, Map<YearMonth, BigDecimal>> flows = flows(userId, included, window, firstMonth);
-        NetWorthBooks books = new NetWorthBooks(flows, today);
+        NetWorthBooks books = new NetWorthBooks(flows,
+                netWorthRepository.findFirstTransactionDates(userId),
+                netWorthRepository.findRecordedBalances(userId), today);
 
         List<LocalDate> monthEnds = NetWorthBalances.monthEnds(startDate, endDate);
         LocalDate openingEnd = firstMonth.minusMonths(1).atEndOfMonth();

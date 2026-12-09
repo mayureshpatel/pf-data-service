@@ -26,6 +26,27 @@ public final class NetWorthQueries {
             """;
 
     // language=SQL
+    public static final String FIND_FIRST_TRANSACTION_DATES = """
+            select transactions.account_id,
+                   min((transactions.date at time zone 'UTC')::date) as first_date
+            from transactions
+                     join accounts on accounts.id = transactions.account_id
+            where accounts.user_id = :userId
+              and transactions.deleted_at is null
+            group by transactions.account_id
+            """;
+
+    // language=SQL
+    public static final String FIND_RECORDED_BALANCES = """
+            select account_snapshots.account_id,
+                   account_snapshots.snapshot_date,
+                   account_snapshots.balance
+            from account_snapshots
+                     join accounts on accounts.id = account_snapshots.account_id
+            where accounts.user_id = :userId
+            """;
+
+    // language=SQL
     public static final String FIND_STORY_FLOWS = """
             select transactions.account_id,
                    coalesce(sum(transactions.amount) filter (where transactions.type in ('INCOME', 'TRANSFER_IN', 'REFUND')), 0) as deposits,

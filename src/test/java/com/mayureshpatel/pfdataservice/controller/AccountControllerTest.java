@@ -59,8 +59,7 @@ class AccountControllerTest extends BaseControllerTest {
                     BalanceMode.DERIVED,
                     null,
                     null,
-                    12L
-            );
+                    12L, null);
 
             when(accountService.getAllAccountsByUserId(USER_ID)).thenReturn(List.of(accountDto));
 

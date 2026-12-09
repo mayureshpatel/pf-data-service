@@ -1,5 +1,7 @@
 package com.mayureshpatel.pfdataservice.dto.account;
 
+import jakarta.validation.constraints.PastOrPresent;
+import java.time.LocalDate;
 import jakarta.validation.constraints.*;
 import lombok.Builder;
 import lombok.Getter;
@@ -35,4 +37,7 @@ public class AccountCreateRequest {
 
     @Pattern(regexp = "DERIVED|MANUAL", message = "Balance mode must be DERIVED or MANUAL.")
     private final String balanceMode;
+
+    @PastOrPresent(message = "Opening date cannot be in the future.")
+    private final LocalDate openedOn;
 }

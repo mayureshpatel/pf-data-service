@@ -1,5 +1,6 @@
 package com.mayureshpatel.pfdataservice.domain.account;
 
+import java.time.LocalDate;
 import com.mayureshpatel.pfdataservice.domain.TableAudit;
 import com.mayureshpatel.pfdataservice.domain.currency.Currency;
 import com.mayureshpatel.pfdataservice.domain.transaction.Transaction;
@@ -28,6 +29,7 @@ public class Account {
     private final Currency currency;
     private final Long version;
     private final String bankCode;
+    private final LocalDate openedOn;
     @Builder.Default
     private final BalanceMode balanceMode = BalanceMode.DERIVED;
     private final BigDecimal moneyIn;

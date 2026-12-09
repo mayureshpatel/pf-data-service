@@ -1,5 +1,7 @@
 package com.mayureshpatel.pfdataservice.dto.account;
 
+import jakarta.validation.constraints.PastOrPresent;
+import java.time.LocalDate;
 import com.mayureshpatel.pfdataservice.domain.account.Account;
 import com.mayureshpatel.pfdataservice.domain.account.AccountType;
 import com.mayureshpatel.pfdataservice.domain.account.BalanceMode;
@@ -40,6 +42,9 @@ public class AccountUpdateRequest {
     @Pattern(regexp = "DERIVED|MANUAL", message = "Balance mode must be DERIVED or MANUAL.")
     private final String balanceMode;
 
+    @PastOrPresent(message = "Opening date cannot be in the future.")
+    private final LocalDate openedOn;
+
     @NotNull(message = "Version cannot be null.")
     @Positive(message = "Version must be a positive number.")
     private final Long version;
@@ -51,6 +56,7 @@ public class AccountUpdateRequest {
                 .type(AccountType.builder().code(type).build())
                 .currency(Currency.builder().code(currencyCode).build())
                 .bankCode(bankName)
+                .openedOn(openedOn)
                 .version(version);
         if (balanceMode != null) {
             builder.balanceMode(BalanceMode.valueOf(balanceMode));
