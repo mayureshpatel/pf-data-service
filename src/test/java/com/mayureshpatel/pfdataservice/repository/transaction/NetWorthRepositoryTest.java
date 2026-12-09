@@ -1,5 +1,6 @@
 package com.mayureshpatel.pfdataservice.repository.transaction;
 
+import java.util.NavigableMap;
 import com.mayureshpatel.pfdataservice.dto.report.explore.DateWindow;
 import com.mayureshpatel.pfdataservice.repository.BaseRepositoryTest;
 import com.mayureshpatel.pfdataservice.repository.transaction.NetWorthRepository.IncomeExpense;
@@ -212,5 +213,35 @@ class NetWorthRepositoryTest extends BaseRepositoryTest {
         IncomeExpense totals = repository.findIncomeExpense(USER_1, List.of(SAVINGS), june);
 
         assertMoney("3.00", totals.expense());
+    }
+
+    @Test
+    @DisplayName("should give each of the user's accounts the date of its first live transaction")
+    void firstTransactionDates() {
+        jdbcClient.sql("update transactions set deleted_at = current_timestamp").update();
+        insert(CHECKING, EXPENSE, AMOUNT_20, utc(2019, 5, 3));
+        insert(CHECKING, EXPENSE, AMOUNT_20, utc(2021, 1, 1));
+        insert(OTHER_USERS_ACCOUNT, EXPENSE, AMOUNT_20, utc(2018, 1, 1));
+
+        Map<Long, LocalDate> dates = repository.findFirstTransactionDates(USER_1);
+
+        assertEquals(LocalDate.of(2019, 5, 3), dates.get(CHECKING));
+        assertFalse(dates.containsKey(SAVINGS));
+        assertFalse(dates.containsKey(OTHER_USERS_ACCOUNT));
+    }
+
+    @Test
+    @DisplayName("should give each of the user's accounts its recorded balances by date")
+    void recordedBalances() {
+        jdbcClient.sql("delete from account_snapshots").update();
+        for (long account : new long[]{SAVINGS, OTHER_USERS_ACCOUNT}) {
+            jdbcClient.sql("insert into account_snapshots (account_id, snapshot_date, balance) values (:id, :date, 12.50)")
+                    .param("id", account).param("date", LocalDate.of(2020, 2, 2)).update();
+        }
+
+        Map<Long, NavigableMap<LocalDate, BigDecimal>> recorded = repository.findRecordedBalances(USER_1);
+
+        assertMoney("12.50", recorded.get(SAVINGS).get(LocalDate.of(2020, 2, 2)));
+        assertFalse(recorded.containsKey(OTHER_USERS_ACCOUNT));
     }
 }

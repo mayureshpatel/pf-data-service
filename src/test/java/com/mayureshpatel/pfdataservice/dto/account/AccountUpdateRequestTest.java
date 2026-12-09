@@ -1,5 +1,9 @@
 package com.mayureshpatel.pfdataservice.dto.account;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import java.time.LocalDate;
+import jakarta.validation.ValidatorFactory;
+import jakarta.validation.Validation;
 import com.mayureshpatel.pfdataservice.dto.ValidatorTestBase;
 import com.mayureshpatel.pfdataservice.domain.account.Account;
 import com.mayureshpatel.pfdataservice.domain.account.BalanceMode;
@@ -230,5 +234,17 @@ class AccountUpdateRequestTest extends ValidatorTestBase {
         assertTrue(violations.stream().anyMatch(v -> 
             v.getPropertyPath().toString().equals(property) && v.getMessage().equals(message)
         ), "Should have violation for " + property + " with message: " + message);
+    }
+
+    @Test
+    @DisplayName("should reject an opening date in the future and accept a past one")
+    void openedOnMustNotBeInTheFuture() {
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            AccountUpdateRequest.AccountUpdateRequestBuilder request = AccountUpdateRequest.builder()
+                    .id(1L).name("Loan").type("LOAN").currencyCode("USD").version(1L);
+
+            assertEquals(1, factory.getValidator().validate(request.openedOn(LocalDate.now().plusDays(2)).build()).size());
+            assertEquals(0, factory.getValidator().validate(request.openedOn(LocalDate.of(2015, 1, 1)).build()).size());
+        }
     }
 }

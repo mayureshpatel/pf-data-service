@@ -118,6 +118,7 @@ public final class AccountQueries {
                  currency_code,
                  bank_name,
                  balance_mode,
+                 opened_on,
                  user_id,
                  version,
                  created_at, created_by, updated_at, updated_by
@@ -129,6 +130,7 @@ public final class AccountQueries {
                    :currencyCode,
                    :bankName,
                    coalesce(cast(:balanceMode as varchar), 'DERIVED'),
+                   :openedOn,
                    :userId,
                    1,
                    CURRENT_TIMESTAMP, :createdBy, CURRENT_TIMESTAMP, :updatedBy
@@ -143,6 +145,7 @@ public final class AccountQueries {
                 type = :type,
                 currency_code = :currencyCode,
                 bank_name = :bankName,
+                opened_on = :openedOn,
                 balance_mode = coalesce(cast(:balanceMode as varchar), balance_mode),
                 version = version + 1,
                 updated_at = CURRENT_TIMESTAMP, updated_by = :updatedBy

@@ -27,7 +27,7 @@ class AccountResponseDtoTest {
         BankName bank = BankName.CAPITAL_ONE;
         BigDecimal balance = new BigDecimal("100.50");
 
-        AccountDto dto = new AccountDto(1L, user, "My Savings", type, balance, currency, bank, 1L, BalanceMode.DERIVED, null, null, 0L);
+        AccountDto dto = new AccountDto(1L, user, "My Savings", type, balance, currency, bank, 1L, BalanceMode.DERIVED, null, null, 0L, null);
 
         assertEquals(1L, dto.id());
         assertEquals(user, dto.user());
@@ -67,7 +67,7 @@ class AccountResponseDtoTest {
     @Test
     @DisplayName("AccountSnapshotDto: should correctly map all fields")
     void accountSnapshotDtoShouldPopulateFields() {
-        AccountDto account = new AccountDto(1L, null, TYPE_LABEL, null, null, null, null, 1L, BalanceMode.DERIVED, null, null, 0L);
+        AccountDto account = new AccountDto(1L, null, TYPE_LABEL, null, null, null, null, 1L, BalanceMode.DERIVED, null, null, 0L, null);
         LocalDate date = LocalDate.now();
         BigDecimal balance = new BigDecimal("1000.00");
 

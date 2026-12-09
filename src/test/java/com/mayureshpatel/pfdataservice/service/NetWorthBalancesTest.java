@@ -5,9 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.time.YearMonth;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 
@@ -93,7 +91,7 @@ class NetWorthBalancesTest {
     @Test
     @DisplayName("should say an account created mid-month did not exist at the previous month end")
     void shouldSayAnAccountCreatedMidMonthDidNotExistAtThePreviousMonthEnd() {
-        OffsetDateTime created = OffsetDateTime.of(2026, 5, 14, 9, 0, 0, 0, ZoneOffset.UTC);
+        LocalDate created = LocalDate.of(2026, 5, 14);
 
         assertFalse(NetWorthBalances.existedAsOf(created, LocalDate.of(2026, 4, 30)));
         assertTrue(NetWorthBalances.existedAsOf(created, LocalDate.of(2026, 5, 31)));
