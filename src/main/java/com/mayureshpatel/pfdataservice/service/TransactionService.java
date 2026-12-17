@@ -200,14 +200,16 @@ public class TransactionService {
         }
 
         Long merchantId = request.getMerchantId();
+        TransactionType type = parseStoredType(request.getType());
+        RefundRules.requireDerivedAccount(account, type);
 
         Transaction transaction = Transaction.builder()
                 .account(account)
                 .transactionDate(request.getTransactionDate())
                 .postDate(request.getPostDate())
-                .amount(request.getAmount())
+                .amount(RefundRules.storedAmount(type, request.getAmount()))
                 .description(request.getDescription())
-                .type(parseStoredType(request.getType()))
+                .type(type)
                 .merchant(merchantId != null ? Merchant.builder().id(merchantId).build() : null)
                 .build();
 
@@ -247,14 +249,16 @@ public class TransactionService {
         Account targetAccount = resolveTargetAccount(userId, currentAccount, request.getAccountId());
 
         Long merchantId = request.getMerchantId();
+        TransactionType type = parseStoredType(request.getType());
+        RefundRules.requireDerivedAccount(targetAccount, type);
 
         Transaction updatedT = transaction.toBuilder()
                 .account(targetAccount)
-                .amount(request.getAmount())
+                .amount(RefundRules.storedAmount(type, request.getAmount()))
                 .transactionDate(request.getTransactionDate())
                 .postDate(request.getPostDate())
                 .description(request.getDescription())
-                .type(parseStoredType(request.getType()))
+                .type(type)
                 .merchant(merchantId != null ? Merchant.builder().id(merchantId).build() : null)
                 .build();
 

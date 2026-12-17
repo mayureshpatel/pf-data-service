@@ -14,6 +14,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ManualBalanceTransactionIntegrationTest extends BaseIntegrationTest {
@@ -96,5 +97,25 @@ class ManualBalanceTransactionIntegrationTest extends BaseIntegrationTest {
         var suggestions = transactionService.findPotentialTransfers(USER_ID);
 
         assertTrue(suggestions.isEmpty(), "a contribution must never be paired with an expense: " + suggestions);
+    }
+
+    @Test
+    @DisplayName("turning a row on a MANUAL account into a refund is rejected and leaves the row as it was (PF-1041)")
+    void refundOnManualAccount_shouldBeRejected() {
+        TransactionUpdateRequest request = update(MANUAL_ID, "500.00", "REFUND").build();
+
+        assertThrows(IllegalArgumentException.class, () -> transactionService.updateTransaction(USER_ID, request));
+
+        assertEquals("CONTRIBUTION", jdbc.queryForObject("SELECT type FROM transactions WHERE id = ?", String.class, TX_ID));
+    }
+
+    @Test
+    @DisplayName("a refund sent with a negative amount is stored positive and raises the balance (PF-1041)")
+    void negativeRefund_shouldBeStoredPositive() {
+        transactionService.updateTransaction(USER_ID, update(DERIVED_ID, "-30.00", "REFUND").build());
+
+        assertEquals(0, new BigDecimal("30.00").compareTo(
+                jdbc.queryForObject("SELECT amount FROM transactions WHERE id = ?", BigDecimal.class, TX_ID)));
+        assertEquals(0, new BigDecimal("1030.00").compareTo(balanceOf(DERIVED_ID)));
     }
 }

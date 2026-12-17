@@ -37,6 +37,7 @@ class ExploreServiceTest {
 
     private static final Long USER_ID = 1L;
     private static final String FIFTY = "50.00";
+    private static final String FOOD = "Food";
     private static final LocalDate TODAY = LocalDate.of(2026, 10, 25);
     private static final LocalDate JAN_1 = LocalDate.of(2026, 1, 1);
     private static final LocalDate JAN_31 = LocalDate.of(2026, 1, 31);
@@ -62,7 +63,7 @@ class ExploreServiceTest {
     @DisplayName("refunds net spending, are counted, and leave the average purchase unchanged (PF-1039)")
     void shouldReportRefundsAlongsideNetSpending() {
         when(repository.findGroups(eq(USER_ID), any(), any(), any())).thenReturn(List.of(
-                new ExploreRowData("5", "Food", BigDecimal.ZERO, new BigDecimal("250.00"), 0, 2, new BigDecimal(FIFTY), 1)));
+                new ExploreRowData("5", FOOD, BigDecimal.ZERO, new BigDecimal("250.00"), 0, 2, new BigDecimal(FIFTY), 1)));
 
         ExploreResultDto spending = run(ExploreMeasure.SPENDING, null, ExploreGroupBy.CATEGORY, ExploreCompare.NONE);
         ExploreResultDto average = run(ExploreMeasure.AVERAGE, ExploreSide.SPENDING, ExploreGroupBy.CATEGORY, ExploreCompare.NONE);
@@ -77,6 +78,25 @@ class ExploreServiceTest {
         assertValue("150.00", average.total());
         assertValue("0", income.total());
         assertValue("0", income.refunded());
+    }
+
+    @Test
+    @DisplayName("the Average measure counts purchases only, so a refund-only group has neither a count nor an average (PF-1041)")
+    void shouldCountPurchasesOnlyForTheAverage() {
+        when(repository.findGroups(eq(USER_ID), any(), any(), any())).thenReturn(List.of(
+                new ExploreRowData("5", FOOD, BigDecimal.ZERO, new BigDecimal("250.00"), 0, 2, new BigDecimal(FIFTY), 1),
+                new ExploreRowData("6", "Travel", BigDecimal.ZERO, new BigDecimal("-30.00"), 0, 0, new BigDecimal("30.00"), 1)));
+
+        ExploreResultDto average = run(ExploreMeasure.AVERAGE, ExploreSide.SPENDING, ExploreGroupBy.CATEGORY, ExploreCompare.NONE);
+        ExploreResultDto count = run(ExploreMeasure.COUNT, ExploreSide.SPENDING, ExploreGroupBy.CATEGORY, ExploreCompare.NONE);
+
+        ExploreRowDto food = only(average);
+        assertEquals(FOOD, food.label());
+        assertEquals(2, food.count());
+        assertValue("150.00", food.value());
+        assertEquals(2, average.totalCount());
+        assertEquals(2, count.rows().size());
+        assertEquals(4, count.totalCount());
     }
 
     private ExploreResultDto run(ExploreMeasure measure, ExploreSide side, ExploreGroupBy groupBy, ExploreCompare compare) {
@@ -95,7 +115,7 @@ class ExploreServiceTest {
 
     private void stubOneCategory() {
         when(repository.findGroups(eq(USER_ID), any(), any(), any()))
-                .thenReturn(List.of(data("5", "Food", AMOUNT_300, AMOUNT_100, 3, 2)));
+                .thenReturn(List.of(data("5", FOOD, AMOUNT_300, AMOUNT_100, 3, 2)));
     }
 
     @Test
