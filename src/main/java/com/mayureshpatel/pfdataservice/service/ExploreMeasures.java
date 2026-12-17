@@ -36,7 +36,8 @@ public final class ExploreMeasures {
             case SPENDING -> data.expenseCount() + data.refundCount();
             case INCOME -> data.incomeCount();
             case NET, SAVINGS_RATE -> data.incomeCount() + data.expenseCount() + data.refundCount();
-            case COUNT, AVERAGE -> sideCount(side, data);
+            case COUNT -> sideCount(side, data);
+            case AVERAGE -> purchaseCount(side, data);
         };
     }
 
@@ -79,8 +80,12 @@ public final class ExploreMeasures {
                 .multiply(HUNDRED);
     }
 
+    private static long purchaseCount(ExploreSide side, ExploreRowData data) {
+        return side == ExploreSide.INCOME ? data.incomeCount() : data.expenseCount();
+    }
+
     private static BigDecimal average(ExploreSide side, ExploreRowData data) {
-        long count = side == ExploreSide.INCOME ? data.incomeCount() : data.expenseCount();
+        long count = purchaseCount(side, data);
         if (count == 0) {
             return null;
         }
