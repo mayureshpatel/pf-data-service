@@ -57,6 +57,8 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
     private static final String PARAM_APPLIED_ID = "appliedId";
     private static final String PARAM_PREVIOUS_ID = "previousId";
     private static final String MERCHANT_SORT_PROPERTY = "merchant.name";
+    private static final String DATE_SORT_COLUMN = "transactions.date";
+    private static final String NEWEST_FIRST_TIE_BREAKER = ", transactions.date desc, transactions.id desc";
     private static final String PARAM_TYPE = "type";
     private static final String PARAM_MERCHANT_ID = "merchantId";
     private static final int MAX_CANDIDATE_KEYWORDS = 20;
@@ -448,7 +450,7 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
 
     private String resolveSortClause(Pageable pageable) {
         if (!pageable.getSort().isSorted()) {
-            return " order by transactions.date desc";
+            return resolveDateSortClause("desc");
         }
 
         Sort.Order order = pageable.getSort().iterator().next();
@@ -457,25 +459,30 @@ public class TransactionRepository implements JdbcRepository<Transaction, Long>,
         if (MERCHANT_SORT_PROPERTY.equals(order.getProperty())) {
             return resolveMerchantSortClause(direction);
         }
-        return " order by " + col + " " + direction;
+        if (DATE_SORT_COLUMN.equals(col)) {
+            return resolveDateSortClause(direction);
+        }
+        return " order by " + col + " " + direction + NEWEST_FIRST_TIE_BREAKER;
+    }
+
+    private String resolveDateSortClause(String direction) {
+        return " order by " + DATE_SORT_COLUMN + " " + direction + ", transactions.id " + direction;
     }
 
     private String resolveMerchantSortClause(String direction) {
         String nulls = "asc".equals(direction) ? "nulls last" : "nulls first";
-        return " order by lower(merchants.name) " + direction + " " + nulls +
-                ", transactions.date desc, transactions.id desc";
+        return " order by lower(merchants.name) " + direction + " " + nulls + NEWEST_FIRST_TIE_BREAKER;
     }
 
     private String resolveSortColumn(String property) {
         return switch (property) {
-            case "date" -> "transactions.date";
             case "description" -> "transactions.description";
             case MERCHANT_SORT_PROPERTY -> "merchants.name";
             case "category.name" -> "categories.name";
             case "amount" -> "transactions.amount";
             case "type" -> "transactions.type";
             case "account.name" -> "accounts.name";
-            default -> "transactions.date";
+            default -> DATE_SORT_COLUMN;
         };
     }
 

@@ -15,6 +15,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
@@ -32,6 +34,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
@@ -60,6 +63,8 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
     private static final Long USER_ID = 1L;
     private static final String AMOUNT = "42.00";
     private static final String PARAM_DESCRIPTION = "description";
+    private static final String PARAM_DATE = "date";
+    private static final String PARAM_AMOUNT = "amount";
 
     @Nested
     @DisplayName("Dynamic Filtering (Specification)")
@@ -357,6 +362,42 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
                     "total element count must be stable across pages of the same filter");
         }
 
+        private static Stream<Arguments> everySortOption() {
+            Stream<Arguments> sorted = Stream.of(PARAM_DATE, PARAM_DESCRIPTION, "merchant.name", "category.name", PARAM_AMOUNT,
+                            "type", "account.name")
+                    .flatMap(property -> Stream.of(Sort.Direction.values())
+                            .map(direction -> Arguments.of(Sort.by(direction, property))));
+            return Stream.concat(Stream.of(Arguments.of(Sort.unsorted())), sorted);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("everySortOption")
+        @DisplayName("PF-1048: should show each tied row on exactly one page, in a fixed order")
+        void shouldShowTiedRowsOnExactlyOnePage(Sort sort) {
+            jdbcClient.sql("""
+                    insert into transactions (account_id, category_id, amount, date, description, type)
+                    select 1, 2, 10.00, '2026-03-05T00:00:00Z', 'paging tie', 'EXPENSE'
+                    from generate_series(1, 60)
+                    """).update();
+            TransactionSpecification.FilterResult spec = TransactionSpecification.withFilter(
+                    USER_ID, new TransactionSpecification.TransactionFilter(
+                            null, null, "paging tie", null, null, null, null, null, null, null));
+            boolean oldestFirst = sort.equals(Sort.by(Sort.Direction.ASC, PARAM_DATE));
+            List<Long> expected = jdbcClient.sql("select id from transactions where description = 'paging tie' order by id "
+                            + (oldestFirst ? "asc" : "desc"))
+                    .query(Long.class)
+                    .list();
+
+            List<Long> paged = IntStream.range(0, 9)
+                    .mapToObj(page -> transactionRepository.findAll(spec, PageRequest.of(page, 7, sort)))
+                    .flatMap(page -> page.getContent().stream())
+                    .map(Transaction::getId)
+                    .toList();
+
+            assertEquals(60, expected.size());
+            assertEquals(expected, paged);
+        }
+
         @Test
         @DisplayName("should exclude soft-deleted transactions from dynamic query results")
         void shouldExcludeSoftDeletedTransactions() {
@@ -652,8 +693,8 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
         private void insertFlowRow(String type, String amount, String instant) {
             jdbcClient.sql("insert into transactions (account_id, amount, date, description, type) "
                             + "values (1, :amount, :date, 'flow boundary test', :type)")
-                    .param("amount", new BigDecimal(amount))
-                    .param("date", OffsetDateTime.parse(instant))
+                    .param(PARAM_AMOUNT, new BigDecimal(amount))
+                    .param(PARAM_DATE, OffsetDateTime.parse(instant))
                     .param("type", type)
                     .update();
         }
@@ -912,7 +953,7 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
                     """)
                     .param(PARAM_ACCOUNT_ID, accountId)
                     .param(PARAM_DESCRIPTION, description)
-                    .param("amount", amount)
+                    .param(PARAM_AMOUNT, amount)
                     .param("deleted", deleted)
                     .update();
         }
@@ -1385,8 +1426,8 @@ class TransactionRepositoryTest extends BaseRepositoryTest {
                             values (:accountId, :amount, :date, 'net flow test', :type)
                             """)
                     .param(PARAM_ACCOUNT_ID, accountId)
-                    .param("amount", new BigDecimal(amount))
-                    .param("date", OffsetDateTime.parse("2041-05-10T12:00:00Z"))
+                    .param(PARAM_AMOUNT, new BigDecimal(amount))
+                    .param(PARAM_DATE, OffsetDateTime.parse("2041-05-10T12:00:00Z"))
                     .param("type", type)
                     .update();
         }
