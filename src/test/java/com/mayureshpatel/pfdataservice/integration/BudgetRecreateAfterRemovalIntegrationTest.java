@@ -75,7 +75,8 @@ class BudgetRecreateAfterRemovalIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseSecondLiveBudget() throws Exception {
         mockMvc.perform(post(BUDGETS).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(createBody(917L, 9171L, "250.00")))
-                .andExpect(status().isBadRequest())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("BUDGET_EXISTS"))
                 .andExpect(jsonPath("$.detail")
                         .value("A budget already exists for this category in the specified month and year."));
 

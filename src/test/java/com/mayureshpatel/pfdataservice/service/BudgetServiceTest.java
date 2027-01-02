@@ -8,6 +8,7 @@ import com.mayureshpatel.pfdataservice.dto.budget.BudgetDto;
 import com.mayureshpatel.pfdataservice.dto.budget.BudgetStatusDto;
 import com.mayureshpatel.pfdataservice.dto.budget.BudgetUpdateRequest;
 import com.mayureshpatel.pfdataservice.dto.category.CategoryDto;
+import com.mayureshpatel.pfdataservice.exception.DuplicateBudgetException;
 import com.mayureshpatel.pfdataservice.exception.ResourceNotFoundException;
 import com.mayureshpatel.pfdataservice.repository.budget.BudgetRepository;
 import com.mayureshpatel.pfdataservice.repository.category.CategoryRepository;
@@ -121,7 +122,7 @@ class BudgetServiceTest {
 
             BudgetCreateRequest request = BudgetCreateRequest.builder().categoryId(CATEGORY_ID).month(3).year(2026).amount(BigDecimal.TEN).build();
 
-            assertThrows(IllegalArgumentException.class, () -> budgetService.create(USER_ID, request));
+            assertThrows(DuplicateBudgetException.class, () -> budgetService.create(USER_ID, request));
             verify(budgetRepository, org.mockito.Mockito.never()).insert(any(BudgetCreateRequest.class));
         }
 
@@ -151,7 +152,7 @@ class BudgetServiceTest {
 
             BudgetCreateRequest request = BudgetCreateRequest.builder().categoryId(CATEGORY_ID).month(3).year(2026).amount(BigDecimal.TEN).build();
 
-            IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class, () -> budgetService.create(USER_ID, request));
+            DuplicateBudgetException thrown = assertThrows(DuplicateBudgetException.class, () -> budgetService.create(USER_ID, request));
             assertEquals("A budget already exists for this category in the specified month and year.", thrown.getMessage());
             assertSame(duplicate, thrown.getCause());
         }

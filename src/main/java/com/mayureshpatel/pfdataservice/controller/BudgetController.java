@@ -73,6 +73,7 @@ public class BudgetController {
 
     @Operation(summary = "Create a budget", description = "Creates a new budget for a category and period")
     @ApiResponse(responseCode = "201", description = "Budget created, id returned")
+    @ApiResponse(responseCode = "409", description = "A budget already exists for this category and month; the body has code BUDGET_EXISTS")
     @PostMapping
     public ResponseEntity<Integer> createBudget(
             @AuthenticationPrincipal CustomUserDetails userDetails,

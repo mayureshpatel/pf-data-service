@@ -81,6 +81,16 @@ class GlobalExceptionHandlerTest {
         }
 
         @Test
+        @DisplayName("should mark a duplicate budget with its own code")
+        void handleDuplicateBudget() {
+            ProblemDetail detail = handler.handleDuplicateBudget(new DuplicateBudgetException("Any wording"), request);
+
+            assertEquals(HttpStatus.CONFLICT.value(), detail.getStatus());
+            assertEquals("Any wording", detail.getDetail());
+            assertEquals(Map.of("code", "BUDGET_EXISTS"), detail.getProperties());
+        }
+
+        @Test
         @DisplayName("should handle DuplicateImportException")
         void handleDuplicateImport() {
             ProblemDetail detail = handler.handleDuplicateImportException(new DuplicateImportException("Exists"), request);
@@ -120,6 +130,7 @@ class GlobalExceptionHandlerTest {
 
             assertEquals(HttpStatus.CONFLICT.value(), detail.getStatus());
             assertEquals("Cannot delete account with existing transactions. Please delete or move the 3 transaction(s) first.", detail.getDetail());
+            assertNull(detail.getProperties());
         }
 
         @Test
