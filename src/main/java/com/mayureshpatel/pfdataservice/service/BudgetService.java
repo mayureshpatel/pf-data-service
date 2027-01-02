@@ -6,6 +6,7 @@ import com.mayureshpatel.pfdataservice.dto.budget.BudgetCreateRequest;
 import com.mayureshpatel.pfdataservice.dto.budget.BudgetDto;
 import com.mayureshpatel.pfdataservice.dto.budget.BudgetStatusDto;
 import com.mayureshpatel.pfdataservice.dto.budget.BudgetUpdateRequest;
+import com.mayureshpatel.pfdataservice.exception.DuplicateBudgetException;
 import com.mayureshpatel.pfdataservice.exception.ResourceNotFoundException;
 import com.mayureshpatel.pfdataservice.mapper.BudgetDtoMapper;
 import com.mayureshpatel.pfdataservice.repository.budget.BudgetRepository;
@@ -65,7 +66,7 @@ public class BudgetService {
         budgetRepository.findByUserIdAndCategoryIdAndMonthAndYearAndDeletedAtIsNull(
                 userId, request.getCategoryId(), request.getMonth(), request.getYear()
         ).ifPresent(b -> {
-            throw new IllegalArgumentException(DUPLICATE_BUDGET_MESSAGE);
+            throw new DuplicateBudgetException(DUPLICATE_BUDGET_MESSAGE);
         });
 
         BudgetCreateRequest securedRequest = request.toBuilder()
@@ -76,7 +77,7 @@ public class BudgetService {
             return budgetRepository.insert(securedRequest);
         } catch (DuplicateKeyException ex) {
             if (isLiveBudgetKeyViolation(ex)) {
-                throw new IllegalArgumentException(DUPLICATE_BUDGET_MESSAGE, ex);
+                throw new DuplicateBudgetException(DUPLICATE_BUDGET_MESSAGE, ex);
             }
             throw ex;
         }

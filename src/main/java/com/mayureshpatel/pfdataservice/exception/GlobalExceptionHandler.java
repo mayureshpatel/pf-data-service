@@ -17,6 +17,8 @@ import java.util.Map;
 @Slf4j
 public class GlobalExceptionHandler {
 
+    private static final String BUDGET_EXISTS_CODE = "BUDGET_EXISTS";
+
     @ExceptionHandler(ResourceNotFoundException.class)
     public ProblemDetail handleEntityNotFound(ResourceNotFoundException ex, HttpServletRequest request) {
         log.warn("Entity Not Found: {} at {}", ex.getMessage(), request.getRequestURI());
@@ -50,6 +52,14 @@ public class GlobalExceptionHandler {
     public ProblemDetail handleDuplicateImportException(DuplicateImportException ex, HttpServletRequest request) {
         log.warn("Duplicate Import: {} at {}", ex.getMessage(), request.getRequestURI());
         return createProblemDetail(HttpStatus.CONFLICT, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(DuplicateBudgetException.class)
+    public ProblemDetail handleDuplicateBudget(DuplicateBudgetException ex, HttpServletRequest request) {
+        log.warn("Duplicate Budget: {} at {}", ex.getMessage(), request.getRequestURI());
+        ProblemDetail problemDetail = createProblemDetail(HttpStatus.CONFLICT, ex.getMessage(), request);
+        problemDetail.setProperty("code", BUDGET_EXISTS_CODE);
+        return problemDetail;
     }
 
     @ExceptionHandler(UserAlreadyExistsException.class)

@@ -52,7 +52,8 @@ class BudgetConcurrentCreateIntegrationTest extends BaseIntegrationTest {
 
         mockMvc.perform(post("/api/v1/budgets").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isBadRequest())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("BUDGET_EXISTS"))
                 .andExpect(jsonPath("$.detail")
                         .value("A budget already exists for this category in the specified month and year."));
 
